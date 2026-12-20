@@ -10,7 +10,8 @@ export default function HomePage() {
           <div>
             <span className="badge">Mumbai & Delhi Live · V1 Production</span>
             <h1 className="hero-title">
-              Curated Culinary Intelligence. Built on Verified Taste.
+              Curated Culinary Intelligence. Built on{' '}
+              <span style={{ color: 'var(--accent)' }}>Verified Taste.</span>
             </h1>
             <p className="hero-desc">
               Discover truly great restaurants, iconic dishes, and unbought Top 10 city rankings curated by Karan Malik across iPhone, iPad, and Android—with zero paid placements.
@@ -40,15 +41,26 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* App Mockup Frame */}
-          <div className="mockup-frame">
+          {/* Floating Glassmorphic Visual Stage */}
+          <div className="hero-visual-stage">
             <img
+              className="hero-visual-img"
               src="/images/app-mockup.jpg"
               alt="Palate by Karan mobile app showing Mumbai Top 10 Light Mode and AI Food Concierge Dark Mode"
             />
-            <div className="mockup-caption">
-              <span><strong>Palate by Karan</strong> · iOS, iPadOS & Android</span>
-              <span style={{ color: '#D4AF63', fontWeight: 700 }}>Auto Day / Night Theme</span>
+            <div className="float-glass-top">
+              <span className="float-dot" />
+              <div>
+                <div style={{ fontWeight: 700, color: 'var(--ink)', lineHeight: 1.2 }}>Live Curated Catalog</div>
+                <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>Mumbai & Delhi · Updated Every 30s</div>
+              </div>
+            </div>
+            <div className="float-glass-bottom">
+              <span style={{ fontSize: 18, color: 'var(--gold)' }}>✦</span>
+              <div>
+                <div style={{ fontWeight: 700, color: 'var(--ink)', lineHeight: 1.2 }}>AI Food Concierge</div>
+                <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>100% Catalog-Verified Recommendations</div>
+              </div>
             </div>
           </div>
         </div>
