@@ -3,10 +3,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ShieldOff, RefreshCw, Gift, Sparkles, Palette, UserX, History, UserCheck, Globe, GitBranch, ExternalLink,
-  Users, Crown, UserPlus, ArrowLeft, Eye, CheckCircle2, KeyRound, Bookmark, MessageSquare, CreditCard, Trash2, Check, X
+  Users, Crown, UserPlus, ArrowLeft, Eye, CheckCircle2, KeyRound, Bookmark, MessageSquare, CreditCard, Trash2, Check, X,
+  IndianRupee, Receipt
 } from 'lucide-react';
 import { adminFetch } from './adminApi';
-import { AdminStatCard } from './AdminUi';
+import { AdminPageHeader, AdminStatCard } from './AdminUi';
 
 // Dedicated Section inside Admin Panel: Website & Unified Repository Control
 export function AdminWebsiteRepoPage() {
@@ -750,64 +751,324 @@ function AdminUserDetailView({ accountId, onBack }: { accountId: string; onBack:
   );
 }
 
-// ADM-13: Subscriptions
+// ADM-13: Subscriptions & Revenue Operations
 export function AdminSubscriptionsPage() {
-  const [data, setData] = useState<any>({ entitlements: [], providerEvents: [] });
+  const [data, setData] = useState<any>({ entitlements: [], providerEvents: [], plans: [], eligibleMembers: [], summary: null });
   const [accountId, setAccountId] = useState('acc-member-free');
   const [days, setDays] = useState(30);
+  const [reason, setReason] = useState('Editorial VIP Grant');
+  const [filter, setFilter] = useState<'all' | 'paid' | 'complimentary' | 'apple_iap' | 'google_play' | 'razorpay'>('all');
+  const [q, setQ] = useState('');
+  const [notice, setNotice] = useState('');
+  const [planPrices, setPlanPrices] = useState<Record<string, number>>({});
+  const [busy, setBusy] = useState(false);
 
-  const load = () => adminFetch('/admin/subscriptions').then(setData);
-  useEffect(() => { load(); }, []);
+  const load = useCallback(async () => {
+    const d = await adminFetch('/admin/subscriptions');
+    setData(d);
+    const prices: Record<string, number> = {};
+    for (const p of d.plans || []) {
+      prices[p.id] = p.priceInr;
+    }
+    setPlanPrices(prices);
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
 
   async function grantComp(e: React.FormEvent) {
     e.preventDefault();
-    await adminFetch('/admin/subscriptions/complimentary', {
-      method: 'POST',
-      body: JSON.stringify({ accountId, days: Number(days), reason: 'Editorial VIP Grant' })
-    });
-    load();
+    setBusy(true);
+    setNotice('');
+    try {
+      await adminFetch('/admin/subscriptions/complimentary', {
+        method: 'POST',
+        body: JSON.stringify({ accountId, days: Number(days), reason })
+      });
+      await load();
+      setNotice(`Granted ${days}-day complimentary VIP pass.`);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function refreshEnt(id: string) {
-    await adminFetch(`/admin/subscriptions/${id}/refresh`, { method: 'POST' });
-    load();
+    setBusy(true);
+    try {
+      await adminFetch(`/admin/subscriptions/${id}/refresh`, { method: 'POST' });
+      await load();
+      setNotice('Entitlement synced with store verification.');
+    } finally {
+      setBusy(false);
+    }
   }
+
+  async function revokeEnt(id: string, isComp: boolean) {
+    setBusy(true);
+    try {
+      await adminFetch(`/admin/subscriptions/${id}/revoke`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: isComp ? 'VIP pass revoked by admin' : 'Auto-renew disabled by admin' })
+      });
+      await load();
+      setNotice(isComp ? 'Complimentary VIP pass revoked.' : 'Future renewal disabled.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function savePlanPrice(planId: string) {
+    setBusy(true);
+    try {
+      await adminFetch(`/admin/subscriptions/plans/${planId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ priceInr: Number(planPrices[planId]) })
+      });
+      await load();
+      setNotice('Subscription plan pricing updated.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const summary = data.summary || { activePaid: 0, complimentaryCount: 0, grossEarningsInr: 0, mrrInr: 0, autoRenewCount: 0 };
+  const ql = q.trim().toLowerCase();
+  const filteredEntitlements = (data.entitlements || []).filter((e: any) => {
+    if (filter === 'paid' && e.isComplimentary) return false;
+    if (filter === 'complimentary' && !e.isComplimentary) return false;
+    if (['apple_iap', 'google_play', 'razorpay'].includes(filter) && e.provider !== filter) return false;
+    if (ql) {
+      const hay = `${e.memberName || ''} ${e.memberEmail || ''} ${e.planName || ''} ${e.provider || ''}`.toLowerCase();
+      if (!hay.includes(ql)) return false;
+    }
+    return true;
+  });
 
   return (
     <div>
-      <span className="adm-pill adm-pill-gold" style={{ marginBottom: 8 }}>ADM-13 Subscriptions & Reconciliation</span>
-      <h2 className="editorial" style={{ margin: '0 0 18px', fontSize: 26 }}>Entitlements, Providers & Complimentary Access</h2>
+      <AdminPageHeader
+        badge="ADM-13 Subscriptions & Reconciliation"
+        title="Entitlements, Revenue & VIP Passes"
+        action={
+          <button type="button" className="adm-btn" onClick={load} disabled={busy}>
+            <RefreshCw size={15} /> Refresh Billing
+          </button>
+        }
+      />
 
-      <form onSubmit={grantComp} className="adm-card" style={{ marginBottom: 20 }}>
-        <h3 style={{ marginTop: 0, fontSize: 15 }}><Gift size={15} /> Grant Time-Limited Complimentary Access (Stored Separately)</h3>
-        <div className="adm-form-grid" style={{ alignItems: 'end' }}>
-          <div>
-            <label className="adm-field-label">Customer Account ID</label>
-            <input className="adm-input" value={accountId} onChange={(e) => setAccountId(e.target.value)} required />
-          </div>
-          <div>
-            <label className="adm-field-label">Duration (Days)</label>
-            <input className="adm-input" type="number" min={1} value={days} onChange={(e) => setDays(Number(e.target.value))} />
-          </div>
-          <button className="adm-btn adm-btn-primary" type="submit">Grant Complimentary Pass</button>
+      {notice && (
+        <div className="adm-card adm-pill-success" style={{ marginBottom: 16, width: '100%', justifyContent: 'flex-start' }}>
+          <CheckCircle2 size={16} /> {notice}
         </div>
-      </form>
+      )}
 
+      {/* KPI Strip */}
+      <div className="adm-grid-kpis" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
+        <AdminStatCard
+          icon={<Crown size={14} color="var(--adm-gold)" />}
+          label="Active Paid Subscribers"
+          value={summary.activePaid}
+          hint={`${summary.autoRenewCount} auto-renewing`}
+          hintColor="var(--adm-success)"
+        />
+        <AdminStatCard
+          icon={<IndianRupee size={14} color="var(--adm-accent)" />}
+          label="Gross Verified Earnings"
+          value={`₹${Number(summary.grossEarningsInr || 0).toLocaleString('en-IN')}`}
+          hint="All verified store & Razorpay receipts"
+          hintColor="var(--adm-success)"
+        />
+        <AdminStatCard
+          icon={<CreditCard size={14} color="var(--adm-gold)" />}
+          label="Monthly Recurring (MRR)"
+          value={`₹${Number(summary.mrrInr || 0).toLocaleString('en-IN')}`}
+          hint={`ARR ₹${Number((summary.mrrInr || 0) * 12).toLocaleString('en-IN')}`}
+        />
+        <AdminStatCard
+          icon={<Gift size={14} color="var(--adm-accent)" />}
+          label="Complimentary VIP Passes"
+          value={summary.complimentaryCount}
+          hint="Editorial & partner grants"
+        />
+      </div>
+
+      {/* Plans + VIP Pass Studio */}
+      <div className="adm-grid-2">
+        <div className="adm-card">
+          <div className="adm-section-head">
+            <h3><CreditCard size={17} color="var(--adm-gold)" /> Membership Plans & Store SKUs</h3>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {(data.plans || []).map((p: any) => (
+              <div key={p.id} style={{ padding: 14, borderRadius: 12, background: 'var(--adm-elevated)', border: '1px solid var(--adm-border)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 8, flexWrap: 'wrap' }}>
+                  <div>
+                    <strong style={{ fontSize: 15 }}>{p.name}</strong>
+                    <div style={{ fontSize: 11.5, color: 'var(--adm-muted)' }}>
+                      {p.interval.toUpperCase()} · {p.activeSubscribers ?? 0} active paid · SKUs: <code>{p.appleProductId}</code> / <code>{p.googleProductId}</code>
+                    </div>
+                  </div>
+                  <span className={`adm-pill ${p.isActive ? 'adm-pill-success' : ''}`}>{p.isActive ? 'Active' : 'Disabled'}</span>
+                </div>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <span style={{ fontSize: 13, fontWeight: 700 }}>₹</span>
+                  <input
+                    className="adm-input"
+                    style={{ width: 120 }}
+                    type="number"
+                    min={1}
+                    value={planPrices[p.id] ?? p.priceInr}
+                    onChange={(e) => setPlanPrices({ ...planPrices, [p.id]: Number(e.target.value) })}
+                  />
+                  <button type="button" className="adm-btn adm-btn-sm adm-btn-primary" disabled={busy} onClick={() => savePlanPrice(p.id)}>
+                    Update Price
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <form onSubmit={grantComp} className="adm-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 14 }}>
+          <div>
+            <div className="adm-section-head">
+              <h3><Gift size={17} color="var(--adm-accent)" /> Grant Time-Limited Complimentary Access</h3>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div>
+                <label className="adm-field-label">Select Active Member</label>
+                <select className="adm-select" value={accountId} onChange={(e) => setAccountId(e.target.value)} required>
+                  {(data.eligibleMembers || []).map((m: any) => (
+                    <option key={m.id} value={m.id}>
+                      {m.displayName} ({m.email || m.id})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="adm-form-grid">
+                <div>
+                  <label className="adm-field-label">Duration (Days)</label>
+                  <input className="adm-input" type="number" min={1} value={days} onChange={(e) => setDays(Number(e.target.value))} />
+                </div>
+                <div>
+                  <label className="adm-field-label">Audit Reason</label>
+                  <input className="adm-input" value={reason} onChange={(e) => setReason(e.target.value)} required />
+                </div>
+              </div>
+            </div>
+          </div>
+          <button className="adm-btn adm-btn-primary" type="submit" disabled={busy}>
+            <Gift size={14} /> Grant Complimentary Pass
+          </button>
+        </form>
+      </div>
+
+      {/* Entitlements Table */}
+      <div className="adm-card" style={{ marginBottom: 20 }}>
+        <div className="adm-section-head">
+          <h3><Crown size={18} color="var(--adm-gold)" /> Member Entitlements ({filteredEntitlements.length})</h3>
+          <input
+            className="adm-input"
+            style={{ width: 260 }}
+            placeholder="Search member, plan, provider..."
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
+          {([
+            ['all', 'All'],
+            ['paid', 'Paid Subscriptions'],
+            ['complimentary', 'Complimentary VIP'],
+            ['apple_iap', 'Apple IAP'],
+            ['google_play', 'Google Play'],
+            ['razorpay', 'Razorpay']
+          ] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              className={`adm-btn adm-btn-sm ${filter === key ? 'adm-btn-primary' : ''}`}
+              onClick={() => setFilter(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="adm-table-wrap">
+          <table className="adm-table">
+            <thead>
+              <tr><th>Member</th><th>Provider</th><th>Plan</th><th>Type</th><th>Renewal</th><th>Status</th><th>Valid Until</th><th>Actions</th></tr>
+            </thead>
+            <tbody>
+              {filteredEntitlements.map((e: any) => (
+                <tr key={e.id}>
+                  <td>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <span className="adm-avatar">
+                        {e.memberAvatarUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={e.memberAvatarUrl} alt={e.memberName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        ) : (
+                          String(e.memberName || 'M').slice(0, 1).toUpperCase()
+                        )}
+                      </span>
+                      <div>
+                        <strong>{e.memberName}</strong>
+                        <div style={{ fontSize: 12, color: 'var(--adm-muted)' }}>{e.memberEmail || '—'}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td><span className="adm-pill">{e.provider}</span></td>
+                  <td>{e.planName}</td>
+                  <td><span className={`adm-pill ${e.isComplimentary ? 'adm-pill-gold' : 'adm-pill-success'}`}>{e.isComplimentary ? 'Complimentary' : 'Paid'}</span></td>
+                  <td style={{ fontSize: 12.5 }}>{e.autoRenew ? 'Auto-renew ON' : 'Cancelled / One-time'}</td>
+                  <td><span className={`adm-pill ${e.status === 'active' ? 'adm-pill-success' : 'adm-pill-danger'}`}>{e.status}</span></td>
+                  <td>{new Date(e.paidEndAt).toLocaleDateString()}</td>
+                  <td>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button type="button" className="adm-btn adm-btn-sm" disabled={busy} onClick={() => refreshEnt(e.id)}>
+                        <RefreshCw size={12} /> Sync
+                      </button>
+                      {e.status === 'active' && (
+                        <button type="button" className="adm-btn adm-btn-sm" disabled={busy} onClick={() => revokeEnt(e.id, Boolean(e.isComplimentary))}>
+                          {e.isComplimentary ? 'Revoke' : 'Cancel Renewal'}
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Verified Provider Events Ledger */}
       <div className="adm-card adm-table-wrap">
+        <div className="adm-section-head">
+          <h3><Receipt size={18} color="var(--adm-success)" /> Verified Billing Receipts & Webhook Events ({(data.providerEvents || []).length})</h3>
+          <span className="adm-pill adm-pill-success">Deduplicated Ledger</span>
+        </div>
         <table className="adm-table">
           <thead>
-            <tr><th>Member</th><th>Provider</th><th>Plan</th><th>Type</th><th>Status</th><th>Paid End Date</th><th>Refresh</th></tr>
+            <tr><th>Member</th><th>Provider</th><th>Event Type</th><th>External Receipt ID</th><th>Amount</th><th>Status</th><th>Date</th></tr>
           </thead>
           <tbody>
-            {data.entitlements.map((e: any) => (
-              <tr key={e.id}>
-                <td><strong>{e.memberName}</strong><div style={{ fontSize: 12, color: 'var(--adm-muted)' }}>{e.memberEmail}</div></td>
-                <td><code>{e.provider}</code></td>
-                <td>{e.planName}</td>
-                <td><span className={`adm-pill ${e.isComplimentary ? 'adm-pill-gold' : 'adm-pill-success'}`}>{e.isComplimentary ? 'Complimentary' : 'Paid'}</span></td>
-                <td><span className="adm-pill">{e.status}</span></td>
-                <td>{new Date(e.paidEndAt).toLocaleDateString()}</td>
-                <td><button className="adm-btn adm-btn-sm" onClick={() => refreshEnt(e.id)}><RefreshCw size={12} /> Refresh</button></td>
+            {(data.providerEvents || []).map((ev: any) => (
+              <tr key={ev.id}>
+                <td>
+                  <strong>{ev.memberName}</strong>
+                  <div style={{ fontSize: 11.5, color: 'var(--adm-muted)' }}>{ev.memberEmail}</div>
+                </td>
+                <td><span className="adm-pill">{ev.provider}</span></td>
+                <td><code>{ev.eventType}</code></td>
+                <td><code style={{ fontSize: 12 }}>{ev.externalEventId}</code></td>
+                <td style={{ fontWeight: 700, color: 'var(--adm-success)' }}>₹{Number(ev.amountInr || 0).toLocaleString('en-IN')}</td>
+                <td><span className="adm-pill adm-pill-success">{ev.status}</span></td>
+                <td style={{ fontSize: 12, color: 'var(--adm-muted)' }}>{String(ev.processedAt || '').slice(0, 10)}</td>
               </tr>
             ))}
           </tbody>
