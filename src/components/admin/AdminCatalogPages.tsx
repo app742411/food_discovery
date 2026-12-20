@@ -1,106 +1,318 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { Plus, Search, Edit3, CheckCircle2, Globe, Sparkles } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  Plus, Search, Edit3, CheckCircle2, Globe, Sparkles, MapPin, Star,
+  UtensilsCrossed, MessageSquare, RefreshCw, AlertTriangle, X
+} from 'lucide-react';
 import { adminFetch } from './adminApi';
+import { AdminPageHeader, AdminStatCard } from './AdminUi';
+
+const DEFAULT_CITY_HERO: Record<string, string> = {
+  mumbai: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=1200&q=80',
+  delhi: 'https://images.unsplash.com/photo-1414235077428-338989a2e8c0?auto=format&fit=crop&w=1200&q=80',
+  gurgaon: 'https://images.unsplash.com/photo-1552566626-52f8b828add9?auto=format&fit=crop&w=1200&q=80'
+};
 
 export function AdminCitiesPage() {
   const [cities, setCities] = useState<any[]>([]);
   const [newName, setNewName] = useState('');
   const [newStatus, setNewStatus] = useState('upcoming');
+  const [teaserTitle, setTeaserTitle] = useState('');
   const [teaserCopy, setTeaserCopy] = useState('');
+  const [heroUrl, setHeroUrl] = useState('');
   const [confirmCity, setConfirmCity] = useState<{ city: any; nextStatus: string } | null>(null);
+  const [editingCity, setEditingCity] = useState<any>(null);
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  const load = () => adminFetch('/admin/cities').then((d) => setCities(d.cities));
-  useEffect(() => { load(); }, []);
+  const load = useCallback(() => adminFetch('/admin/cities').then((d) => setCities(d.cities || [])), []);
+  useEffect(() => { load(); }, [load]);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
-    await adminFetch('/admin/cities', {
-      method: 'POST',
-      body: JSON.stringify({ name: newName, status: newStatus, teaserCopy })
-    });
-    setNewName('');
-    setTeaserCopy('');
-    load();
+    setBusy(true);
+    setNotice('');
+    try {
+      await adminFetch('/admin/cities', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: newName,
+          status: newStatus,
+          teaserTitle: teaserTitle || `${newName} — Coming Soon`,
+          teaserCopy,
+          heroImageUrl: heroUrl
+        })
+      });
+      setNewName('');
+      setTeaserTitle('');
+      setTeaserCopy('');
+      setHeroUrl('');
+      await load();
+      setNotice('New city added to catalog launch queue.');
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function confirmStatusChange() {
     if (!confirmCity) return;
-    await adminFetch(`/admin/cities/${confirmCity.city.id}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status: confirmCity.nextStatus })
-    });
-    setConfirmCity(null);
-    load();
+    setBusy(true);
+    try {
+      await adminFetch(`/admin/cities/${confirmCity.city.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: confirmCity.nextStatus })
+      });
+      setConfirmCity(null);
+      await load();
+      setNotice(`Visibility updated for ${confirmCity.city.name}.`);
+    } finally {
+      setBusy(false);
+    }
   }
+
+  async function saveCityDetails(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingCity) return;
+    setBusy(true);
+    try {
+      await adminFetch(`/admin/cities/${editingCity.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: editingCity.name,
+          status: editingCity.status,
+          teaserTitle: editingCity.teaserTitle,
+          teaserCopy: editingCity.teaserCopy,
+          heroImageUrl: editingCity.heroImageUrl
+        })
+      });
+      setEditingCity(null);
+      await load();
+      setNotice('City details and teaser copy updated.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const publishedCount = cities.filter((c) => c.status === 'published').length;
+  const upcomingCount = cities.filter((c) => c.status === 'upcoming').length;
+  const totalVenues = cities.reduce((sum, c) => sum + Number(c.affectedVenueCount || 0), 0);
 
   return (
     <div>
-      <span className="adm-pill adm-pill-gold" style={{ marginBottom: 8 }}>ADM-04 Cities & Teasers</span>
-      <h2 className="editorial" style={{ margin: '0 0 20px', fontSize: 26 }}>City Visibility & Launch Controls</h2>
+      <AdminPageHeader
+        badge="ADM-04 Cities & Teasers"
+        title="City Visibility & Launch Controls"
+        action={
+          <button type="button" className="adm-btn" onClick={load} disabled={busy}>
+            <RefreshCw size={15} /> Refresh Cities
+          </button>
+        }
+      />
 
+      {notice && (
+        <div className="adm-card adm-pill-success" style={{ marginBottom: 16, width: '100%', justifyContent: 'flex-start' }}>
+          <CheckCircle2 size={16} /> {notice}
+        </div>
+      )}
+
+      {/* KPI Strip */}
+      <div className="adm-grid-kpis" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
+        <AdminStatCard icon={<Globe size={14} />} label="Configured Cities" value={cities.length} hint="Active & upcoming markets" />
+        <AdminStatCard icon={<CheckCircle2 size={14} color="var(--adm-success)" />} label="Published Live" value={publishedCount} hint="Visible in app & website" hintColor="var(--adm-success)" />
+        <AdminStatCard icon={<Sparkles size={14} color="var(--adm-gold)" />} label="Upcoming Teasers" value={upcomingCount} hint="Coming-soon launch cards" hintColor="var(--adm-gold)" />
+        <AdminStatCard icon={<UtensilsCrossed size={14} color="var(--adm-accent)" />} label="Covered Venues" value={totalVenues} hint="Across live city catalogs" />
+      </div>
+
+      {/* Visibility Impact Confirmation Banner */}
       {confirmCity && (
-        <div className="adm-card" style={{ borderColor: 'var(--adm-warning)', marginBottom: 20 }}>
-          <strong>Preview Visibility Impact:</strong> Changing <b>{confirmCity.city.name}</b> from{' '}
-          <code>{confirmCity.city.status}</code> to <code>{confirmCity.nextStatus}</code> affects{' '}
-          <b>{confirmCity.city.affectedVenueCount}</b> catalog venues. Confirm change?
-          <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
-            <button className="adm-btn adm-btn-primary adm-btn-sm" onClick={confirmStatusChange}>Confirm Visibility Change</button>
-            <button className="adm-btn adm-btn-sm" onClick={() => setConfirmCity(null)}>Cancel</button>
+        <div className="adm-card" style={{ borderColor: 'var(--adm-warning)', background: 'rgba(229, 169, 59, 0.09)', marginBottom: 20 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+            <AlertTriangle size={18} color="var(--adm-warning)" />
+            <strong>Preview Visibility Impact</strong>
+          </div>
+          <p style={{ margin: '0 0 12px', fontSize: 13.5 }}>
+            Changing <b>{confirmCity.city.name}</b> from <code>{confirmCity.city.status}</code> to <code>{confirmCity.nextStatus}</code> affects{' '}
+            <b>{confirmCity.city.affectedVenueCount}</b> catalog venues across Mobile App & Public Website.
+          </p>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <button type="button" className="adm-btn adm-btn-primary adm-btn-sm" onClick={confirmStatusChange} disabled={busy}>
+              Confirm Visibility Change
+            </button>
+            <button type="button" className="adm-btn adm-btn-sm" onClick={() => setConfirmCity(null)}>Cancel</button>
           </div>
         </div>
       )}
 
-      <div className="adm-card" style={{ marginBottom: 20 }}>
-        <h3 style={{ marginTop: 0, fontSize: 15 }}>Add New City or Upcoming Teaser</h3>
-        <form onSubmit={handleCreate} className="adm-form-grid">
-          <input className="adm-input" placeholder="City name (e.g., Bangalore)" value={newName} onChange={(e) => setNewName(e.target.value)} required />
-          <select className="adm-select" value={newStatus} onChange={(e) => setNewStatus(e.target.value)}>
-            <option value="upcoming">Upcoming (Teaser Only)</option>
-            <option value="draft">Draft (Hidden)</option>
-            <option value="published">Published (Live)</option>
-          </select>
-          <input className="adm-input" placeholder="Approved teaser copy" value={teaserCopy} onChange={(e) => setTeaserCopy(e.target.value)} />
-          <button className="adm-btn adm-btn-primary" type="submit"><Plus size={15} /> Add City</button>
+      {/* Visual City Cards Grid */}
+      <div className="adm-form-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', marginBottom: 24 }}>
+        {cities.map((c) => {
+          const hero = c.heroImageUrl || DEFAULT_CITY_HERO[c.id] || DEFAULT_CITY_HERO.mumbai;
+          const isPub = c.status === 'published';
+          const isUp = c.status === 'upcoming';
+
+          return (
+            <div key={c.id} className="adm-card" style={{ padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+              <div>
+                {/* Hero Visual Header */}
+                <div style={{ position: 'relative', height: 155, background: 'var(--adm-sidebar)' }}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={hero} alt={c.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  <div
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      background: 'linear-gradient(180deg, rgba(11,22,29,0.18) 0%, rgba(11,22,29,0.88) 100%)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between',
+                      padding: 16
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span className={`adm-pill ${isPub ? 'adm-pill-success' : isUp ? 'adm-pill-warning' : ''}`} style={{ background: 'rgba(11,22,29,0.78)' }}>
+                        {c.status.toUpperCase()}
+                      </span>
+                      <code style={{ color: 'rgba(255,255,255,0.78)', fontSize: 11 }}>{c.id}</code>
+                    </div>
+                    <div>
+                      <h3 className="editorial" style={{ margin: 0, fontSize: 24, color: '#FFFFFF' }}>{c.name}</h3>
+                      {c.teaserTitle && (
+                        <div style={{ fontSize: 12, color: '#D4AF63', fontWeight: 600 }}>{c.teaserTitle}</div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Metrics & Copy */}
+                <div style={{ padding: 18 }}>
+                  <div className="adm-mini-grid" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', marginBottom: 14 }}>
+                    <div className="adm-mini-stat" style={{ padding: 10 }}>
+                      <div style={{ fontSize: 10.5, color: 'var(--adm-muted)' }}>Venues</div>
+                      <div style={{ fontSize: 17, fontWeight: 800 }}>{c.affectedVenueCount ?? 0}</div>
+                    </div>
+                    <div className="adm-mini-stat" style={{ padding: 10 }}>
+                      <div style={{ fontSize: 10.5, color: 'var(--adm-muted)' }}>Avg Karan</div>
+                      <div style={{ fontSize: 17, fontWeight: 800, color: 'var(--adm-gold)' }}>
+                        {c.avgKaranScore ? `${c.avgKaranScore} ★` : '—'}
+                      </div>
+                    </div>
+                    <div className="adm-mini-stat" style={{ padding: 10 }}>
+                      <div style={{ fontSize: 10.5, color: 'var(--adm-muted)' }}>Reviews</div>
+                      <div style={{ fontSize: 17, fontWeight: 800 }}>{c.approvedReviewCount ?? 0}</div>
+                    </div>
+                  </div>
+
+                  <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.5, color: 'var(--adm-muted)', minHeight: 42 }}>
+                    {c.teaserCopy || 'No teaser description configured yet.'}
+                  </p>
+                  {c.topVenueName && (
+                    <div style={{ marginTop: 10, fontSize: 12, color: 'var(--adm-ink)' }}>
+                      <Star size={12} color="var(--adm-gold)" style={{ verticalAlign: '-2px' }} /> #1 Spotlight: <strong>{c.topVenueName}</strong>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Controls Footer */}
+              <div style={{ padding: '12px 18px', borderTop: '1px solid var(--adm-border)', display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                <select
+                  className="adm-select"
+                  style={{ width: 150 }}
+                  value={c.status}
+                  onChange={(e) => setConfirmCity({ city: c, nextStatus: e.target.value })}
+                >
+                  <option value="published">published</option>
+                  <option value="upcoming">upcoming</option>
+                  <option value="draft">draft</option>
+                  <option value="archived">archived</option>
+                </select>
+                <button type="button" className="adm-btn adm-btn-sm" onClick={() => setEditingCity({ ...c })}>
+                  <Edit3 size={13} /> Edit City & Teaser
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Add New City Card */}
+      <div className="adm-card">
+        <div className="adm-section-head">
+          <h3><MapPin size={17} color="var(--adm-accent)" /> Add New City or Launch Teaser</h3>
+        </div>
+        <form onSubmit={handleCreate} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className="adm-form-grid">
+            <div>
+              <label className="adm-field-label">City Name</label>
+              <input className="adm-input" placeholder="e.g., Bangalore" value={newName} onChange={(e) => setNewName(e.target.value)} required />
+            </div>
+            <div>
+              <label className="adm-field-label">Initial Visibility</label>
+              <select className="adm-select" value={newStatus} onChange={(e) => setNewStatus(e.target.value)}>
+                <option value="upcoming">Upcoming (Teaser Only)</option>
+                <option value="draft">Draft (Hidden)</option>
+                <option value="published">Published (Live)</option>
+              </select>
+            </div>
+            <div>
+              <label className="adm-field-label">Teaser Headline</label>
+              <input className="adm-input" placeholder="e.g., Bengaluru — Launching Next" value={teaserTitle} onChange={(e) => setTeaserTitle(e.target.value)} />
+            </div>
+            <div>
+              <label className="adm-field-label">Hero Photo URL (optional)</label>
+              <input className="adm-input" placeholder="https://..." value={heroUrl} onChange={(e) => setHeroUrl(e.target.value)} />
+            </div>
+          </div>
+          <div>
+            <label className="adm-field-label">Approved Teaser Copy</label>
+            <input className="adm-input" placeholder="Short editorial description shown in Upcoming city card..." value={teaserCopy} onChange={(e) => setTeaserCopy(e.target.value)} />
+          </div>
+          <div>
+            <button className="adm-btn adm-btn-primary" type="submit" disabled={busy}><Plus size={15} /> Add City</button>
+          </div>
         </form>
       </div>
 
-      <div className="adm-card adm-table-wrap">
-        <table className="adm-table">
-          <thead>
-            <tr>
-              <th>City</th>
-              <th>Status</th>
-              <th>Affected Venues</th>
-              <th>Teaser / Description</th>
-              <th>Change Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {cities.map((c) => (
-              <tr key={c.id}>
-                <td><strong>{c.name}</strong><div style={{ fontSize: 11, color: 'var(--adm-muted)' }}>{c.id}</div></td>
-                <td>
-                  <span className={`adm-pill ${c.status === 'published' ? 'adm-pill-success' : c.status === 'upcoming' ? 'adm-pill-warning' : ''}`}>
-                    {c.status}
-                  </span>
-                </td>
-                <td>{c.affectedVenueCount}</td>
-                <td style={{ maxWidth: 360, color: 'var(--adm-muted)' }}>{c.teaserCopy}</td>
-                <td>
-                  <select className="adm-select" value={c.status} onChange={(e) => setConfirmCity({ city: c, nextStatus: e.target.value })}>
-                    <option value="published">published</option>
-                    <option value="upcoming">upcoming</option>
-                    <option value="draft">draft</option>
-                    <option value="archived">archived</option>
-                  </select>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {/* Edit City Modal */}
+      {editingCity && (
+        <div
+          onClick={() => setEditingCity(null)}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(8, 17, 23, 0.78)', zIndex: 100, display: 'grid', placeItems: 'center', padding: 20 }}
+        >
+          <form
+            onSubmit={saveCityDetails}
+            onClick={(e) => e.stopPropagation()}
+            className="adm-card"
+            style={{ width: '100%', maxWidth: 520, display: 'flex', flexDirection: 'column', gap: 12 }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ margin: 0 }}>Edit {editingCity.name}</h3>
+              <button type="button" className="adm-btn adm-btn-sm" onClick={() => setEditingCity(null)}><X size={14} /></button>
+            </div>
+            <div>
+              <label className="adm-field-label">City Display Name</label>
+              <input className="adm-input" value={editingCity.name || ''} onChange={(e) => setEditingCity({ ...editingCity, name: e.target.value })} required />
+            </div>
+            <div>
+              <label className="adm-field-label">Teaser Headline</label>
+              <input className="adm-input" value={editingCity.teaserTitle || ''} onChange={(e) => setEditingCity({ ...editingCity, teaserTitle: e.target.value })} />
+            </div>
+            <div>
+              <label className="adm-field-label">Teaser Copy</label>
+              <textarea className="adm-textarea" rows={3} value={editingCity.teaserCopy || ''} onChange={(e) => setEditingCity({ ...editingCity, teaserCopy: e.target.value })} />
+            </div>
+            <div>
+              <label className="adm-field-label">Hero Photo URL</label>
+              <input className="adm-input" value={editingCity.heroImageUrl || ''} onChange={(e) => setEditingCity({ ...editingCity, heroImageUrl: e.target.value })} />
+            </div>
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 6 }}>
+              <button type="button" className="adm-btn" onClick={() => setEditingCity(null)}>Cancel</button>
+              <button type="submit" className="adm-btn adm-btn-primary" disabled={busy}>Save City Changes</button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

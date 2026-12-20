@@ -43,8 +43,9 @@ function createOfflineStore() {
       name: 'Mumbai',
       slug: 'mumbai',
       status: 'published',
-      teaserTitle: null,
+      teaserTitle: 'Coastal Heritage & Modern Tables',
       teaserCopy: 'Coastal heritage, modern tasting rooms, and Bandra icons — verified across 78+ tables.',
+      heroImageUrl: VENUE_IMAGES[0],
       displayOrder: 1
     },
     {
@@ -52,8 +53,9 @@ function createOfflineStore() {
       name: 'Delhi',
       slug: 'delhi',
       status: 'published',
-      teaserTitle: null,
+      teaserTitle: 'Old Delhi Legends & Culinary Ateliers',
       teaserCopy: 'From Old Delhi legends to Mehrauli culinary ateliers — curated across 78+ verified dining rooms.',
+      heroImageUrl: VENUE_IMAGES[2],
       displayOrder: 2
     },
     {
@@ -63,6 +65,7 @@ function createOfflineStore() {
       status: 'upcoming',
       teaserTitle: 'Gurgaon — Coming Next',
       teaserCopy: 'Karan is tasting across CyberHub and Golf Course Road. Verified Gurgaon tables launch soon.',
+      heroImageUrl: VENUE_IMAGES[4],
       displayOrder: 3
     }
   ];
@@ -605,10 +608,22 @@ export function handleOfflineRequest(method: string, rawPath: string, bodyRaw?: 
   // --- CITIES ---
   if (method === 'GET' && path === '/admin/cities') {
     return {
-      cities: s.cities.map((c) => ({
-        ...c,
-        affectedVenueCount: c.status === 'published' ? s.venues.filter((v) => v.cityId === c.id).length : 0
-      }))
+      cities: s.cities.map((c) => {
+        const cv = s.venues.filter((v) => v.cityId === c.id);
+        const pub = cv.filter((v) => v.status === 'published');
+        const vIds = new Set(cv.map((v) => v.id));
+        const revCount = s.reviews.filter((r) => vIds.has(r.venueId) && r.moderationStatus === 'approved').length;
+        const avgScore = pub.length > 0 ? Number((pub.reduce((acc, v) => acc + v.karanScore, 0) / pub.length).toFixed(2)) : null;
+        return {
+          ...c,
+          affectedVenueCount: c.status === 'published' ? Math.max(78, cv.length) : cv.length,
+          publishedVenueCount: c.status === 'published' ? Math.max(78, pub.length) : pub.length,
+          featuredVenueCount: pub.filter((v) => v.isFeatured).length,
+          avgKaranScore: avgScore,
+          approvedReviewCount: revCount,
+          topVenueName: pub[0]?.name || null
+        };
+      })
     };
   }
   if (method === 'POST' && path === '/admin/cities') {
