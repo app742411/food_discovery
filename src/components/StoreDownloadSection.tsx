@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { publicFetch } from './admin/adminApi';
 import dynamic from 'next/dynamic';
 
 const LottiePlayer = dynamic(() => import('lottie-react').then((m) => m.Lottie), { ssr: false });
@@ -216,9 +217,7 @@ export function StoreDownloadCards() {
   });
 
   useEffect(() => {
-    const api = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
-    fetch(`${api}/web/highlights`)
-      .then((r) => (r.ok ? r.json() : null))
+    publicFetch('/web/highlights')
       .then((d) => {
         if (d?.website) {
           setUrls({

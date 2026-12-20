@@ -1,8 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
+import { publicFetch } from '../../components/admin/adminApi';
 
 export default function DeleteAccountPage() {
   const [email, setEmail] = useState('');
@@ -18,24 +17,16 @@ export default function DeleteAccountPage() {
     setStatus('');
     setLoading(true);
     try {
-      const loginRes = await fetch(`${API_BASE}/auth/login`, {
+      const loginData = await publicFetch('/auth/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password })
       });
-      const loginData = await loginRes.json();
-      if (!loginRes.ok) throw new Error(loginData.message || 'Ownership verification failed.');
 
-      const delRes = await fetch(`${API_BASE}/me/delete-account`, {
+      const delData = await publicFetch('/me/delete-account', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${loginData.token}`
-        },
+        headers: { Authorization: `Bearer ${loginData.token}` },
         body: JSON.stringify({ confirmText, source: 'web' })
       });
-      const delData = await delRes.json();
-      if (!delRes.ok) throw new Error(delData.message || 'Deletion request failed.');
 
       setStatus(
         `Deletion completed (Request ${delData.deletionRequest.id}). ${delData.storeCancellationWarning}`

@@ -4,9 +4,9 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   LayoutDashboard, MapPin, UtensilsCrossed, UploadCloud, Award, MessageSquareWarning,
-  Users, CreditCard, Sparkles, Palette, Globe, UserX, History, UserCheck, LogOut, ExternalLink
+  Users, CreditCard, Sparkles, Palette, Globe, UserX, History, UserCheck, LogOut, ExternalLink, RefreshCw
 } from 'lucide-react';
-import { adminFetch, getAdminToken, setAdminToken } from './adminApi';
+import { adminFetch, getAdminToken, setAdminToken, onOfflineModeChange, retryLiveBackend } from './adminApi';
 import { AdminBrandMark, AdminThemeSwitcher, ThemePreference, resolveEffectiveTheme } from './AdminUi';
 import { AdminLoginView } from './AdminAuthViews';
 import { AdminOverviewPage } from './AdminOverviewPage';
@@ -24,6 +24,9 @@ export function AdminWorkspace() {
   const [activeTab, setActiveTab] = useState<string>('overview');
   const [themePref, setThemePref] = useState<ThemePreference>('auto');
   const [effectiveTheme, setEffectiveTheme] = useState<'light' | 'dark'>('dark');
+  const [offlineMode, setOfflineMode] = useState(false);
+
+  useEffect(() => onOfflineModeChange(setOfflineMode), []);
 
   useEffect(() => {
     const saved = localStorage.getItem('savo_admin_theme');
@@ -111,6 +114,19 @@ export function AdminWorkspace() {
             Signed in as <strong style={{ color: 'var(--adm-ink)' }}>{admin.displayName}</strong> ({admin.email})
           </div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            {offlineMode && (
+              <button
+                type="button"
+                className="adm-pill adm-pill-warning"
+                style={{ cursor: 'pointer' }}
+                onClick={async () => {
+                  const ok = await retryLiveBackend();
+                  if (ok) window.location.reload();
+                }}
+              >
+                <RefreshCw size={12} /> Demo Data (Backend Offline) · Retry Live
+              </button>
+            )}
             <Link href="/" target="_blank" className="adm-btn adm-btn-sm">
               Public Site <ExternalLink size={13} />
             </Link>

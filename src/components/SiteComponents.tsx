@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { publicFetch } from './admin/adminApi';
 
 export type WebThemePref = 'auto' | 'light' | 'dark';
 
@@ -163,11 +164,7 @@ export function LiveCityHighlights() {
   const [highlights, setHighlights] = useState<any>(null);
 
   useEffect(() => {
-    const api = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
-    fetch(`${api}/web/highlights`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (d) setHighlights(d); })
-      .catch(() => {});
+    publicFetch('/web/highlights').then((d) => { if (d) setHighlights(d); }).catch(() => {});
   }, []);
 
   const cities = highlights?.cities || [
@@ -242,9 +239,7 @@ export function LivePolicyBody({ type, fallbackTitle, fallbackText }: { type: st
   const [policy, setPolicy] = useState<any>(null);
 
   useEffect(() => {
-    const api = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
-    fetch(`${api}/policies`)
-      .then((r) => (r.ok ? r.json() : null))
+    publicFetch('/policies')
       .then((d) => {
         const found = d?.policies?.find((p: any) => p.type === type);
         if (found) setPolicy(found);
