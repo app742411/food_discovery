@@ -7,32 +7,32 @@ export default function HomePage() {
       {/* 1. Enterprise Split Hero */}
       <section className="hero-split">
         <div>
-          <span className="badge">V1 Production Platform · Mumbai & Delhi Live</span>
-          <h1 className="editorial" style={{ fontSize: 'clamp(2.1rem, 4.2vw, 3.35rem)', margin: '14px 0 14px', lineHeight: 1.12 }}>
+          <span className="badge">Mumbai & Delhi Live · V1</span>
+          <h1 className="hero-title">
             Curated Culinary Intelligence. Built on Verified Taste.
           </h1>
-          <p style={{ color: 'var(--muted)', fontSize: 16.5, margin: '0 0 24px', maxWidth: 560 }}>
-            Discover truly great restaurants, iconic dishes, and unbought Top 10 city rankings curated by Karan Malik. Built for discerning diners across iPhone, iPad, and Android—with zero delivery-app bias or paid placements.
+          <p className="hero-desc">
+            Discover truly great restaurants, iconic dishes, and unbought Top 10 city rankings curated by Karan Malik across iPhone, iPad, and Android—with zero paid placements.
           </p>
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+          <div className="hero-cta-row">
             <a className="btn btn-primary" href="#download">Download Mobile App</a>
             <a className="btn" href="#about">Explore Platform</a>
           </div>
 
           <div className="hero-metrics">
-            <div>
+            <div className="hero-metric-item">
               <div className="hero-metric-val">156+</div>
               <div className="hero-metric-lbl">Verified Venues</div>
             </div>
-            <div>
+            <div className="hero-metric-item">
               <div className="hero-metric-val">70 / 30</div>
-              <div className="hero-metric-lbl">Ranking Formula</div>
+              <div className="hero-metric-lbl">Ranking Blend</div>
             </div>
-            <div>
+            <div className="hero-metric-item">
               <div className="hero-metric-val">&lt; 1s</div>
               <div className="hero-metric-lbl">Search SLA</div>
             </div>
-            <div>
+            <div className="hero-metric-item">
               <div className="hero-metric-val">0%</div>
               <div className="hero-metric-lbl">Paid Listings</div>
             </div>
@@ -46,8 +46,8 @@ export default function HomePage() {
             alt="Palate by Karan mobile app showing Mumbai Top 10 Light Mode and AI Food Concierge Dark Mode"
           />
           <div className="mockup-caption">
-            <span><strong>Palate by Karan</strong> · iOS, iPadOS & Android</span>
-            <span style={{ color: '#D4AF63', fontWeight: 700 }}>Auto Day / Night Theme</span>
+            <span><strong>Palate by Karan</strong> · iOS & Android</span>
+            <span style={{ color: '#D4AF63', fontWeight: 700 }}>Auto Day / Night</span>
           </div>
         </div>
       </section>

@@ -119,7 +119,9 @@ export function SiteNavbar() {
           <Link href="/support">Support</Link>
         </nav>
         <div className="nav-actions">
-          <WebThemeToggle />
+          <div className="nav-desktop-theme">
+            <WebThemeToggle />
+          </div>
           <Link href="/#download" className="btn btn-primary btn-sm nav-desktop-cta">
             Get App
           </Link>
@@ -136,6 +138,10 @@ export function SiteNavbar() {
       </div>
 
       <div className={`mobile-drawer ${menuOpen ? 'open' : ''}`}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+          <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--muted)' }}>Appearance</span>
+          <WebThemeToggle />
+        </div>
         <div className="mobile-drawer-links" onClick={() => setMenuOpen(false)}>
           <Link href="/">Home</Link>
           <Link href="/#about">Platform & Pillars</Link>
