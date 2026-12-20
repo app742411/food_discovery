@@ -1,8 +1,12 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { ShieldOff, RefreshCw, Gift, Sparkles, Palette, UserX, History, UserCheck, Globe, GitBranch, ExternalLink } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ShieldOff, RefreshCw, Gift, Sparkles, Palette, UserX, History, UserCheck, Globe, GitBranch, ExternalLink,
+  Users, Crown, UserPlus, ArrowLeft, Eye, CheckCircle2, KeyRound, Bookmark, MessageSquare, CreditCard, Trash2, Check, X
+} from 'lucide-react';
 import { adminFetch } from './adminApi';
+import { AdminStatCard } from './AdminUi';
 
 // Dedicated Section inside Admin Panel: Website & Unified Repository Control
 export function AdminWebsiteRepoPage() {
@@ -107,50 +111,640 @@ export function AdminWebsiteRepoPage() {
   );
 }
 
-// ADM-12: Users
+// ADM-12: Users Directory + User Detail Page with User Actions
 export function AdminUsersPage() {
   const [users, setUsers] = useState<any[]>([]);
+  const [summary, setSummary] = useState<any>(null);
   const [q, setQ] = useState('');
+  const [tierFilter, setTierFilter] = useState<'all' | 'premium' | 'free'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'suspended' | 'new7d'>('all');
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  const load = () => adminFetch(`/admin/users?q=${encodeURIComponent(q)}`).then((d) => setUsers(d.users));
-  useEffect(() => { load(); }, []);
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams({
+        q,
+        tier: tierFilter,
+        status: statusFilter
+      });
+      const d = await adminFetch(`/admin/users?${params.toString()}`);
+      setUsers(d.users || []);
+      setSummary(d.summary || null);
+    } finally {
+      setLoading(false);
+    }
+  }, [q, tierFilter, statusFilter]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
 
   async function toggleStatus(u: any) {
     const next = u.status === 'suspended' ? 'active' : 'suspended';
-    const reason = next === 'suspended' ? window.prompt('Enter suspension reason:', 'Policy violation') || 'Policy review' : 'Reinstated by admin';
+    const reason = next === 'suspended'
+      ? window.prompt('Enter suspension reason:', 'Policy violation') || 'Policy review'
+      : 'Reinstated by admin';
     await adminFetch(`/admin/users/${u.id}/status`, { method: 'POST', body: JSON.stringify({ status: next, reason }) });
     load();
   }
 
+  if (selectedUserId) {
+    return (
+      <AdminUserDetailView
+        accountId={selectedUserId}
+        onBack={() => {
+          setSelectedUserId(null);
+          load();
+        }}
+      />
+    );
+  }
+
   return (
     <div>
-      <span className="adm-pill adm-pill-gold" style={{ marginBottom: 8 }}>ADM-12 Customer Accounts</span>
-      <h2 className="editorial" style={{ margin: '0 0 18px', fontSize: 26 }}>Members & Suspension Controls</h2>
-      <div className="adm-card" style={{ display: 'flex', gap: 10, marginBottom: 16 }}>
-        <input className="adm-input" placeholder="Search member name or email..." value={q} onChange={(e) => setQ(e.target.value)} />
-        <button className="adm-btn adm-btn-primary" onClick={load}>Search</button>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 18, gap: 14, flexWrap: 'wrap' }}>
+        <div>
+          <span className="adm-pill adm-pill-gold" style={{ marginBottom: 8 }}>ADM-12 Customer Accounts</span>
+          <h2 className="editorial" style={{ margin: 0, fontSize: 28 }}>Members & User Operations</h2>
+        </div>
+        <button type="button" className="adm-btn" onClick={load}>
+          <RefreshCw size={15} /> Refresh Members
+        </button>
       </div>
+
+      {summary && (
+        <div className="adm-grid-kpis" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
+          <AdminStatCard icon={<Users size={14} />} label="Total Members" value={summary.total} hint={`${summary.active} active · ${summary.suspended} suspended`} />
+          <AdminStatCard icon={<Crown size={14} color="var(--adm-gold)" />} label="Paid Premium" value={summary.premium} hint={`${summary.free} free members`} hintColor="var(--adm-gold)" />
+          <AdminStatCard icon={<UserPlus size={14} color="var(--adm-accent)" />} label="New Signups (7d)" value={summary.new7d} hint="Recently joined accounts" hintColor="var(--adm-success)" />
+          <AdminStatCard icon={<CheckCircle2 size={14} color="var(--adm-success)" />} label="Active Standing" value={summary.active} hint="Cleared for discovery & AI" />
+        </div>
+      )}
+
+      <div className="adm-card" style={{ marginBottom: 16 }}>
+        <div style={{ display: 'flex', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
+          <input
+            className="adm-input"
+            style={{ flex: 1, minWidth: 220 }}
+            placeholder="Search member name, email, or phone..."
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') load();
+            }}
+          />
+          <button type="button" className="adm-btn adm-btn-primary" onClick={load}>Search</button>
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--adm-muted)', marginRight: 4 }}>Tier:</span>
+          {(['all', 'premium', 'free'] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              className={`adm-btn adm-btn-sm ${tierFilter === t ? 'adm-btn-primary' : ''}`}
+              onClick={() => setTierFilter(t)}
+            >
+              {t === 'all' ? 'All Tiers' : t === 'premium' ? 'Premium' : 'Free'}
+            </button>
+          ))}
+          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--adm-muted)', margin: '0 4px 0 12px' }}>Status:</span>
+          {([
+            ['all', 'All'],
+            ['active', 'Active'],
+            ['suspended', 'Suspended'],
+            ['new7d', 'New (7d)']
+          ] as const).map(([val, label]) => (
+            <button
+              key={val}
+              type="button"
+              className={`adm-btn adm-btn-sm ${statusFilter === val ? 'adm-btn-primary' : ''}`}
+              onClick={() => setStatusFilter(val)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="adm-card adm-table-wrap">
-        <table className="adm-table">
-          <thead>
-            <tr><th>Name</th><th>Contact</th><th>Status</th><th>Reason</th><th>Action</th></tr>
-          </thead>
-          <tbody>
-            {users.map((u) => (
-              <tr key={u.id}>
-                <td><strong>{u.displayName}</strong></td>
-                <td>{u.email || u.phone || '—'}</td>
-                <td><span className={`adm-pill ${u.status === 'active' ? 'adm-pill-success' : 'adm-pill-danger'}`}>{u.status}</span></td>
-                <td>{u.suspensionReason || '—'}</td>
-                <td>
-                  <button className="adm-btn adm-btn-sm" onClick={() => toggleStatus(u)}>
-                    <ShieldOff size={12} /> {u.status === 'suspended' ? 'Reinstate' : 'Suspend'}
-                  </button>
-                </td>
+        {loading ? (
+          <div style={{ padding: 16 }}>Loading member directory...</div>
+        ) : (
+          <table className="adm-table">
+            <thead>
+              <tr>
+                <th>Member</th>
+                <th>Contact</th>
+                <th>Tier</th>
+                <th>Activity</th>
+                <th>Earnings</th>
+                <th>Status</th>
+                <th>Actions</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {users.map((u) => (
+                <tr key={u.id}>
+                  <td>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <span className="adm-avatar">
+                        {u.avatarUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={u.avatarUrl} alt={u.displayName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        ) : (
+                          String(u.displayName || 'M').slice(0, 1).toUpperCase()
+                        )}
+                      </span>
+                      <div>
+                        <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
+                          {u.displayName}
+                          {u.isNew7d && <span className="adm-pill adm-pill-warning" style={{ padding: '1px 6px', fontSize: 10 }}>NEW</span>}
+                        </div>
+                        <div style={{ fontSize: 11.5, color: 'var(--adm-muted)' }}>
+                          Joined {String(u.createdAt || '').slice(0, 10)}
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                  <td>
+                    <div>{u.email || u.phone || '—'}</div>
+                    <div style={{ fontSize: 11, color: 'var(--adm-muted)' }}>
+                      {u.emailVerified ? 'Email verified' : 'Unverified email'} · {u.phoneVerified ? 'OTP verified' : 'No phone OTP'}
+                    </div>
+                  </td>
+                  <td>
+                    <span className={`adm-pill ${u.effectiveTier === 'premium' ? 'adm-pill-gold' : ''}`}>
+                      {u.effectiveTier === 'premium' ? 'PREMIUM' : 'FREE'}
+                    </span>
+                  </td>
+                  <td style={{ fontSize: 12.5 }}>
+                    <div><strong>{u.reviewCount}</strong> reviews</div>
+                    <div style={{ color: 'var(--adm-muted)' }}>{u.bookmarkCount} saved</div>
+                  </td>
+                  <td style={{ fontWeight: 700, color: u.totalSpentInr > 0 ? 'var(--adm-success)' : 'var(--adm-muted)' }}>
+                    {u.totalSpentInr > 0 ? `₹${u.totalSpentInr.toLocaleString('en-IN')}` : '₹0'}
+                  </td>
+                  <td>
+                    <span className={`adm-pill ${u.status === 'active' ? 'adm-pill-success' : 'adm-pill-danger'}`}>{u.status}</span>
+                    {u.suspensionReason && <div style={{ fontSize: 11, color: 'var(--adm-danger)', marginTop: 3 }}>{u.suspensionReason}</div>}
+                  </td>
+                  <td>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <button type="button" className="adm-btn adm-btn-sm adm-btn-primary" onClick={() => setSelectedUserId(u.id)}>
+                        <Eye size={12} /> Details
+                      </button>
+                      <button type="button" className="adm-btn adm-btn-sm" onClick={() => toggleStatus(u)}>
+                        <ShieldOff size={12} /> {u.status === 'suspended' ? 'Reinstate' : 'Suspend'}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {users.length === 0 && (
+                <tr>
+                  <td colSpan={7} style={{ textAlign: 'center', color: 'var(--adm-muted)', padding: 24 }}>
+                    No members match your search or filter criteria.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function AdminUserDetailView({ accountId, onBack }: { accountId: string; onBack: () => void }) {
+  const [detail, setDetail] = useState<any>(null);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [editForm, setEditForm] = useState<any>({ displayName: '', email: '', phone: '', emailVerified: false, phoneVerified: false });
+  const [vipDays, setVipDays] = useState(30);
+  const [vipReason, setVipReason] = useState('Editorial VIP Grant');
+  const [suspendReason, setSuspendReason] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await adminFetch(`/admin/users/${accountId}`);
+      setDetail(res);
+      setEditForm({
+        displayName: res.user.displayName || '',
+        email: res.user.email || '',
+        phone: res.user.phone || '',
+        emailVerified: Boolean(res.user.emailVerified),
+        phoneVerified: Boolean(res.user.phoneVerified)
+      });
+      setError('');
+    } catch (e: any) {
+      setError(e?.message || 'Failed to load member details.');
+    }
+  }, [accountId]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function saveProfile(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setNotice('');
+    try {
+      await adminFetch(`/admin/users/${accountId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(editForm)
+      });
+      await load();
+      setNotice('Member profile and verification flags updated.');
+    } catch (err: any) {
+      setNotice(err?.message || 'Update failed.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runAction(action: string, payload: Record<string, any> = {}) {
+    setBusy(true);
+    setNotice('');
+    try {
+      const res = await adminFetch(`/admin/users/${accountId}/actions`, {
+        method: 'POST',
+        body: JSON.stringify({ action, ...payload })
+      });
+      await load();
+      setNotice(res.message || 'Action applied.');
+    } catch (err: any) {
+      setNotice(err?.message || 'Action failed.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSuspendToggle() {
+    if (!detail) return;
+    const isSusp = detail.user.status === 'suspended';
+    const nextStatus = isSusp ? 'active' : 'suspended';
+    const reason = isSusp ? 'Reinstated from User Detail' : (suspendReason.trim() || 'Policy violation');
+    setBusy(true);
+    setNotice('');
+    try {
+      await adminFetch(`/admin/users/${accountId}/status`, {
+        method: 'POST',
+        body: JSON.stringify({ status: nextStatus, reason })
+      });
+      setSuspendReason('');
+      await load();
+      setNotice(isSusp ? 'Member reinstated to active standing.' : 'Member account suspended.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (error) {
+    return (
+      <div className="adm-card">
+        <button type="button" className="adm-btn" onClick={onBack} style={{ marginBottom: 14 }}>
+          <ArrowLeft size={15} /> Back to Members
+        </button>
+        <div className="adm-pill adm-pill-danger">{error}</div>
+      </div>
+    );
+  }
+
+  if (!detail) return <div className="adm-card">Loading member profile & activity...</div>;
+
+  const { user, entitlements, payments, totalSpentInr, reviews, bookmarks, aiUsage, recentLogs } = detail;
+
+  return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18, gap: 12, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <button type="button" className="adm-btn" onClick={onBack}>
+            <ArrowLeft size={15} /> Back to All Members
+          </button>
+          <span className="adm-pill adm-pill-gold">ADM-12 Member Detail</span>
+        </div>
+        <button type="button" className="adm-btn" onClick={load} disabled={busy}>
+          <RefreshCw size={15} /> Refresh
+        </button>
+      </div>
+
+      {notice && (
+        <div className="adm-card adm-pill-success" style={{ marginBottom: 16, width: '100%', justifyContent: 'flex-start' }}>
+          <CheckCircle2 size={16} /> {notice}
+        </div>
+      )}
+
+      {/* Member Hero Profile Card */}
+      <div className="adm-card" style={{ marginBottom: 20 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 18, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+            <span className="adm-avatar" style={{ width: 64, height: 64, fontSize: 24 }}>
+              {user.avatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={user.avatarUrl} alt={user.displayName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              ) : (
+                String(user.displayName || 'M').slice(0, 1).toUpperCase()
+              )}
+            </span>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <h2 className="editorial" style={{ margin: 0, fontSize: 26 }}>{user.displayName}</h2>
+                <span className={`adm-pill ${user.effectiveTier === 'premium' ? 'adm-pill-gold' : ''}`}>
+                  {user.effectiveTier === 'premium' ? 'PALATE PREMIUM' : 'FREE MEMBER'}
+                </span>
+                <span className={`adm-pill ${user.status === 'active' ? 'adm-pill-success' : 'adm-pill-danger'}`}>
+                  {user.status.toUpperCase()}
+                </span>
+                {user.isNew7d && <span className="adm-pill adm-pill-warning">NEW (7D)</span>}
+              </div>
+              <div style={{ color: 'var(--adm-muted)', fontSize: 13.5, marginTop: 4 }}>
+                {user.email || 'No email'} · {user.phone || 'No phone'} · Joined {String(user.createdAt || '').slice(0, 10)} · ID: <code>{user.id}</code>
+              </div>
+              {user.suspensionReason && (
+                <div style={{ color: 'var(--adm-danger)', fontSize: 12.5, marginTop: 4 }}>
+                  Standing note: {user.suspensionReason}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="adm-mini-grid" style={{ minWidth: 360 }}>
+            <div className="adm-mini-stat">
+              <div style={{ fontSize: 11, color: 'var(--adm-muted)' }}>Total Spent</div>
+              <div style={{ fontSize: 20, fontWeight: 700, color: 'var(--adm-success)' }}>₹{Number(totalSpentInr || 0).toLocaleString('en-IN')}</div>
+            </div>
+            <div className="adm-mini-stat">
+              <div style={{ fontSize: 11, color: 'var(--adm-muted)' }}>Reviews</div>
+              <div style={{ fontSize: 20, fontWeight: 700 }}>{reviews.length}</div>
+            </div>
+            <div className="adm-mini-stat">
+              <div style={{ fontSize: 11, color: 'var(--adm-muted)' }}>Saved Venues</div>
+              <div style={{ fontSize: 20, fontWeight: 700 }}>{bookmarks.length}</div>
+            </div>
+            <div className="adm-mini-stat">
+              <div style={{ fontSize: 11, color: 'var(--adm-muted)' }}>AI Usage</div>
+              <div style={{ fontSize: 20, fontWeight: 700 }}>{aiUsage.requestCount} ({`₹${aiUsage.totalCostInr}`})</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 2-Column Workspace: Edit Profile + User Actions */}
+      <div className="adm-grid-2">
+        <form onSubmit={saveProfile} className="adm-card">
+          <div className="adm-section-head">
+            <h3><UserCheck size={17} color="var(--adm-accent)" /> Edit Member Details & Verification</h3>
+          </div>
+          <div className="adm-form-grid" style={{ marginBottom: 14 }}>
+            <div>
+              <label className="adm-field-label">Display Name</label>
+              <input className="adm-input" value={editForm.displayName} onChange={(e) => setEditForm({ ...editForm, displayName: e.target.value })} required />
+            </div>
+            <div>
+              <label className="adm-field-label">Email Address</label>
+              <input className="adm-input" value={editForm.email} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} />
+            </div>
+            <div>
+              <label className="adm-field-label">Phone Number</label>
+              <input className="adm-input" value={editForm.phone} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} />
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: 18, marginBottom: 16, flexWrap: 'wrap' }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, cursor: 'pointer' }}>
+              <input type="checkbox" checked={editForm.emailVerified} onChange={(e) => setEditForm({ ...editForm, emailVerified: e.target.checked })} />
+              Email Verified
+            </label>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, cursor: 'pointer' }}>
+              <input type="checkbox" checked={editForm.phoneVerified} onChange={(e) => setEditForm({ ...editForm, phoneVerified: e.target.checked })} />
+              Phone OTP Verified
+            </label>
+          </div>
+
+          <button type="submit" className="adm-btn adm-btn-primary" disabled={busy}>
+            {busy ? 'Saving...' : 'Save Member Changes'}
+          </button>
+        </form>
+
+        <div className="adm-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="adm-section-head" style={{ marginBottom: 4 }}>
+            <h3><Gift size={17} color="var(--adm-gold)" /> Member Operator Actions</h3>
+          </div>
+
+          {/* Grant VIP Pass */}
+          <div style={{ background: 'var(--adm-elevated)', borderRadius: 12, padding: 14 }}>
+            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>Grant Complimentary VIP Premium Pass</div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <select className="adm-select" style={{ width: 120 }} value={vipDays} onChange={(e) => setVipDays(Number(e.target.value))}>
+                <option value={7}>7 Days</option>
+                <option value={30}>30 Days</option>
+                <option value={90}>90 Days</option>
+                <option value={365}>365 Days</option>
+              </select>
+              <input
+                className="adm-input"
+                style={{ flex: 1, minWidth: 160 }}
+                placeholder="Reason for VIP grant"
+                value={vipReason}
+                onChange={(e) => setVipReason(e.target.value)}
+              />
+              <button type="button" className="adm-btn adm-btn-primary adm-btn-sm" disabled={busy} onClick={() => runAction('grant_complimentary', { days: vipDays, reason: vipReason })}>
+                <Gift size={13} /> Grant Pass
+              </button>
+            </div>
+          </div>
+
+          {/* Suspend / Reinstate */}
+          <div style={{ background: 'var(--adm-elevated)', borderRadius: 12, padding: 14 }}>
+            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>Account Standing</div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              {user.status !== 'suspended' && (
+                <input
+                  className="adm-input"
+                  style={{ flex: 1, minWidth: 180 }}
+                  placeholder="Suspension reason (e.g. Spam reviews)"
+                  value={suspendReason}
+                  onChange={(e) => setSuspendReason(e.target.value)}
+                />
+              )}
+              <button
+                type="button"
+                className="adm-btn adm-btn-sm"
+                style={{ borderColor: user.status === 'suspended' ? 'var(--adm-success)' : 'var(--adm-danger)', color: user.status === 'suspended' ? 'var(--adm-success)' : 'var(--adm-danger)' }}
+                disabled={busy}
+                onClick={handleSuspendToggle}
+              >
+                <ShieldOff size={13} /> {user.status === 'suspended' ? 'Reinstate Member' : 'Suspend Member'}
+              </button>
+            </div>
+          </div>
+
+          {/* Privacy, Sessions, Delete */}
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className="adm-btn adm-btn-sm" disabled={busy} onClick={() => runAction('toggle_ai_consent')}>
+              <Sparkles size={13} /> {user.aiConsentGranted ? 'Revoke AI Consent' : 'Enable AI Consent'}
+            </button>
+            <button type="button" className="adm-btn adm-btn-sm" disabled={busy} onClick={() => runAction('revoke_sessions')}>
+              <KeyRound size={13} /> Revoke Sessions
+            </button>
+            <button
+              type="button"
+              className="adm-btn adm-btn-sm"
+              style={{ color: 'var(--adm-danger)', borderColor: 'var(--adm-danger)' }}
+              disabled={busy || user.status === 'deleted'}
+              onClick={() => {
+                if (window.confirm(`Permanently mark ${user.displayName}'s account deleted?`)) {
+                  runAction('delete_account', { reason: 'Admin account deletion' });
+                }
+              }}
+            >
+              <Trash2 size={13} /> Delete Account
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Subscriptions & Payments */}
+      <div className="adm-grid-2">
+        <div className="adm-card adm-table-wrap">
+          <div className="adm-section-head">
+            <h3><CreditCard size={17} color="var(--adm-gold)" /> Entitlements & Passes ({entitlements.length})</h3>
+          </div>
+          {entitlements.length === 0 ? (
+            <div style={{ color: 'var(--adm-muted)', fontSize: 13.5 }}>No paid or complimentary entitlements on file.</div>
+          ) : (
+            <table className="adm-table">
+              <thead><tr><th>Plan</th><th>Provider</th><th>Status</th><th>Valid Until</th></tr></thead>
+              <tbody>
+                {entitlements.map((e: any) => (
+                  <tr key={e.id}>
+                    <td><strong>{e.planName}</strong></td>
+                    <td><code>{e.provider}</code></td>
+                    <td><span className={`adm-pill ${e.status === 'active' ? 'adm-pill-success' : ''}`}>{e.status}</span></td>
+                    <td>{String(e.paidEndAt || '').slice(0, 10)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        <div className="adm-card adm-table-wrap">
+          <div className="adm-section-head">
+            <h3><CreditCard size={17} color="var(--adm-success)" /> Payment History ({payments.length})</h3>
+          </div>
+          {payments.length === 0 ? (
+            <div style={{ color: 'var(--adm-muted)', fontSize: 13.5 }}>No verified billing transactions recorded yet.</div>
+          ) : (
+            <table className="adm-table">
+              <thead><tr><th>Event</th><th>Provider</th><th>Amount</th><th>Date</th></tr></thead>
+              <tbody>
+                {payments.map((p: any) => (
+                  <tr key={p.id}>
+                    <td><code>{p.eventType}</code></td>
+                    <td>{p.provider}</td>
+                    <td style={{ fontWeight: 700, color: 'var(--adm-success)' }}>₹{Number(p.amountInr || 0).toLocaleString('en-IN')}</td>
+                    <td>{String(p.processedAt || '').slice(0, 10)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+
+      {/* Reviews & Saved Venues */}
+      <div className="adm-grid-2">
+        <div className="adm-card adm-table-wrap">
+          <div className="adm-section-head">
+            <h3><MessageSquare size={17} color="var(--adm-accent)" /> Authored Reviews ({reviews.length})</h3>
+          </div>
+          {reviews.length === 0 ? (
+            <div style={{ color: 'var(--adm-muted)', fontSize: 13.5 }}>This member has not submitted any reviews.</div>
+          ) : (
+            <table className="adm-table">
+              <thead><tr><th>Restaurant</th><th>Rating & Note</th><th>Status</th><th>Moderate</th></tr></thead>
+              <tbody>
+                {reviews.map((r: any) => {
+                  const stars = r.pendingStars ?? r.approvedStars ?? 5;
+                  const note = r.pendingText ?? r.approvedText ?? '';
+                  const photo = r.pendingPhotoUrl || r.approvedPhotoUrl || r.photoUrl;
+                  return (
+                    <tr key={r.id}>
+                      <td>
+                        <strong>{r.venueName}</strong>
+                        <div style={{ fontSize: 11.5, color: 'var(--adm-muted)' }}>{r.venueLocality}</div>
+                      </td>
+                      <td>
+                        <div style={{ fontWeight: 700, color: 'var(--adm-gold)' }}>{stars} ★</div>
+                        <div style={{ fontSize: 12.5, maxWidth: 260 }}>{note}</div>
+                        {photo && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={photo} alt="Review food" style={{ marginTop: 6, width: 84, height: 52, objectFit: 'cover', borderRadius: 8 }} />
+                        )}
+                      </td>
+                      <td>
+                        <span className={`adm-pill ${r.moderationStatus === 'approved' ? 'adm-pill-success' : r.moderationStatus === 'hidden' ? 'adm-pill-danger' : 'adm-pill-warning'}`}>
+                          {r.moderationStatus}
+                        </span>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button type="button" className="adm-btn adm-btn-sm" disabled={busy} onClick={() => runAction('moderate_review', { reviewId: r.id, decision: 'approve' })}>
+                            <Check size={12} /> Approve
+                          </button>
+                          <button type="button" className="adm-btn adm-btn-sm" disabled={busy} onClick={() => runAction('moderate_review', { reviewId: r.id, decision: 'hide' })}>
+                            <X size={12} /> Hide
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        <div className="adm-card">
+          <div className="adm-section-head">
+            <h3><Bookmark size={17} color="var(--adm-gold)" /> Saved Tables ({bookmarks.length})</h3>
+          </div>
+          {bookmarks.length === 0 ? (
+            <div style={{ color: 'var(--adm-muted)', fontSize: 13.5, marginBottom: 16 }}>No bookmarked restaurants yet.</div>
+          ) : (
+            <div className="adm-mini-grid" style={{ marginBottom: 18 }}>
+              {bookmarks.map((b: any) => (
+                <div key={b.venueId} className="adm-mini-stat">
+                  <div style={{ fontWeight: 700, fontSize: 13.5 }}>{b.venueName}</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--adm-muted)' }}>{b.locality} · {b.cityId}</div>
+                  {b.karanScore && <div style={{ fontSize: 11.5, color: 'var(--adm-gold)', fontWeight: 700, marginTop: 4 }}>{b.karanScore} ★ Karan</div>}
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="adm-section-head" style={{ marginTop: 8 }}>
+            <h3><History size={16} color="var(--adm-muted)" /> Recent Admin Actions ({recentLogs.length})</h3>
+          </div>
+          {recentLogs.length === 0 ? (
+            <div style={{ color: 'var(--adm-muted)', fontSize: 12.5 }}>No admin audit actions logged against this account yet.</div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {recentLogs.map((l: any) => (
+                <div key={l.id} style={{ fontSize: 12.5, padding: '8px 10px', background: 'var(--adm-elevated)', borderRadius: 8 }}>
+                  <strong>{l.action}</strong> · {l.reason || '—'}
+                  <div style={{ fontSize: 11, color: 'var(--adm-muted)' }}>By {l.actorEmail} · {String(l.createdAt || '').slice(0, 16).replace('T', ' ')}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
