@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Award, ShieldAlert, Check, EyeOff, Trash2, Star, MessageSquare, Clock,
-  CheckCircle2, RefreshCw, Search, MapPin, Image as ImageIcon, X
+  CheckCircle2, RefreshCw, Search, MapPin, Image as ImageIcon, X, Sliders, Lock, Unlock
 } from 'lucide-react';
 import { adminFetch } from './adminApi';
 import { AdminPageHeader, AdminStatCard } from './AdminUi';
@@ -16,126 +16,425 @@ export function AdminRankingsPage() {
   const [overrideScore, setOverrideScore] = useState('9.9');
   const [overrideReason, setOverrideReason] = useState('');
   const [feedback, setFeedback] = useState('');
+  const [isError, setIsError] = useState(false);
+  const [saving, setSaving] = useState(false);
 
-  const load = () => {
-    adminFetch(`/admin/rankings?cityId=${cityId}`).then((d) => {
+  const load = useCallback(() => {
+    return adminFetch(`/admin/rankings?cityId=${cityId}`).then((d) => {
       setData(d);
       setCfg(d.config);
     });
-  };
-  useEffect(() => { load(); }, [cityId]);
+  }, [cityId]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
 
   async function saveConfig(e: React.FormEvent) {
     e.preventDefault();
     setFeedback('');
+    setIsError(false);
+    setSaving(true);
     try {
       await adminFetch('/admin/rankings/config', { method: 'PUT', body: JSON.stringify(cfg) });
-      setFeedback('Ranking rules updated (propagates within 30s).');
-      load();
+      setFeedback('Ranking formula & gate rules updated (propagates within 30s).');
+      await load();
     } catch (err: any) {
-      setFeedback(err.message);
+      setIsError(true);
+      setFeedback(err.message || 'Failed to update rules.');
+    } finally {
+      setSaving(false);
     }
   }
 
   async function applyOverride(e: React.FormEvent) {
     e.preventDefault();
-    await adminFetch('/admin/rankings/override', {
-      method: 'POST',
-      body: JSON.stringify({ venueId: overrideVenueId, overrideScore: Number(overrideScore), reason: overrideReason })
-    });
-    setOverrideVenueId('');
-    setOverrideReason('');
-    load();
+    setFeedback('');
+    setIsError(false);
+    setSaving(true);
+    try {
+      await adminFetch('/admin/rankings/override', {
+        method: 'POST',
+        body: JSON.stringify({ venueId: overrideVenueId, overrideScore: Number(overrideScore), reason: overrideReason })
+      });
+      setOverrideVenueId('');
+      setOverrideReason('');
+      setFeedback('Manual score override applied and logged.');
+      await load();
+    } catch (err: any) {
+      setIsError(true);
+      setFeedback(err.message || 'Failed to apply override.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function clearOverride(venueId: string) {
+    setFeedback('');
+    setIsError(false);
     await adminFetch(`/admin/rankings/override/${venueId}`, { method: 'DELETE' });
+    setFeedback('Override cleared; formula scoring restored.');
     load();
   }
 
+  const overrides: any[] = data?.overrides || [];
+  const eligibleVenues: any[] = data?.eligibleVenues || [];
+  const top10: any[] = data?.preview?.top10 || [];
+
   return (
     <div>
-      <span className="adm-pill adm-pill-gold" style={{ marginBottom: 8 }}>ADM-10 Ranking Settings & Overrides</span>
-      <h2 className="editorial" style={{ margin: '0 0 18px', fontSize: 26 }}>Top 10 Scoring Formula & Live Standings</h2>
-
-      {feedback && <div className="adm-card adm-pill-success" style={{ marginBottom: 16 }}>{feedback}</div>}
-
-      <div className="adm-form-grid" style={{ marginBottom: 20 }}>
-        <form onSubmit={saveConfig} className="adm-card">
-          <h3 style={{ marginTop: 0, fontSize: 15 }}>Active Formula Rules (Must Total 100%)</h3>
-          <div className="adm-form-grid">
-            <div>
-              <label className="adm-field-label">Editorial Weight (%)</label>
-              <input className="adm-input" type="number" value={cfg.editorialWeight} onChange={(e) => setCfg({ ...cfg, editorialWeight: Number(e.target.value), communityWeight: 100 - Number(e.target.value) })} />
+      <AdminPageHeader
+        badge="ADM-10 Ranking Settings & Overrides"
+        title="Top 10 Scoring Formula & Live Standings"
+        action={
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div className="adm-theme-segmented">
+              {(['mumbai', 'delhi'] as const).map((cid) => (
+                <button
+                  key={cid}
+                  type="button"
+                  className={`adm-theme-btn ${cityId === cid ? 'active' : ''}`}
+                  onClick={() => setCityId(cid)}
+                >
+                  <MapPin size={12} /> {cid === 'mumbai' ? 'Mumbai' : 'Delhi'}
+                </button>
+              ))}
             </div>
-            <div>
-              <label className="adm-field-label">Community Weight (%)</label>
-              <input className="adm-input" type="number" value={cfg.communityWeight} readOnly />
-            </div>
-            <div>
-              <label className="adm-field-label">Min Approved Ratings Threshold (N)</label>
-              <input className="adm-input" type="number" min={1} value={cfg.minRatingThreshold} onChange={(e) => setCfg({ ...cfg, minRatingThreshold: Number(e.target.value) })} />
-            </div>
-            <div>
-              <label className="adm-field-label">Guest/Free Preview Positions</label>
-              <input className="adm-input" type="number" min={0} max={10} value={cfg.freePreviewCount} onChange={(e) => setCfg({ ...cfg, freePreviewCount: Number(e.target.value) })} />
-            </div>
+            <button type="button" className="adm-btn" onClick={load}>
+              <RefreshCw size={15} /> Refresh Standings
+            </button>
           </div>
-          <button className="adm-btn adm-btn-primary" type="submit" style={{ marginTop: 14 }}>Save Ranking Rules</button>
-        </form>
+        }
+      />
 
-        <form onSubmit={applyOverride} className="adm-card">
-          <h3 style={{ marginTop: 0, fontSize: 15 }}>Manual Final-Score Override</h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <input className="adm-input" placeholder="Venue ID (e.g. mumbai_v_004)" value={overrideVenueId} onChange={(e) => setOverrideVenueId(e.target.value)} required />
-            <input className="adm-input" type="number" step="0.1" min="0" max="10" placeholder="Override Score (0-10)" value={overrideScore} onChange={(e) => setOverrideScore(e.target.value)} required />
-            <input className="adm-input" placeholder="Mandatory Audit Reason" value={overrideReason} onChange={(e) => setOverrideReason(e.target.value)} required />
-            <button className="adm-btn adm-btn-primary" type="submit"><Award size={14} /> Apply Override</button>
-          </div>
-        </form>
+      {feedback && (
+        <div className={`adm-card ${isError ? 'adm-pill-danger' : 'adm-pill-success'}`} style={{ marginBottom: 16, width: '100%', justifyContent: 'flex-start' }}>
+          <CheckCircle2 size={16} /> {feedback}
+        </div>
+      )}
+
+      {/* KPI Strip */}
+      <div className="adm-grid-kpis" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
+        <AdminStatCard
+          icon={<Sliders size={14} color="var(--adm-accent)" />}
+          label="Scoring Split"
+          value={`${cfg.editorialWeight}% / ${cfg.communityWeight}%`}
+          hint="Editorial vs. Community"
+          progressPct={cfg.editorialWeight}
+        />
+        <AdminStatCard
+          icon={<Star size={14} color="var(--adm-gold)" />}
+          label="Blend Threshold (N)"
+          value={`${cfg.minRatingThreshold} Ratings`}
+          hint="Min approved ratings to blend"
+        />
+        <AdminStatCard
+          icon={<Lock size={14} color="var(--adm-gold)" />}
+          label="Free Preview Gate"
+          value={`Top ${cfg.freePreviewCount} Open`}
+          hint={cfg.freePreviewCount < 10 ? `#${cfg.freePreviewCount + 1}–#10 locked for Premium` : 'All 10 visible to Free'}
+        />
+        <AdminStatCard
+          icon={<Award size={14} color="var(--adm-accent)" />}
+          label="Active Overrides"
+          value={overrides.length}
+          hint="Audited manual adjustments"
+          hintColor={overrides.length > 0 ? 'var(--adm-warning)' : 'var(--adm-muted)'}
+        />
       </div>
 
-      <div className="adm-card adm-table-wrap">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-          <h3 style={{ margin: 0, fontSize: 16 }}>Live Per-City Top 10 Preview</h3>
-          <select className="adm-select" style={{ width: 180 }} value={cityId} onChange={(e) => setCityId(e.target.value)}>
-            <option value="mumbai">Mumbai</option>
-            <option value="delhi">Delhi</option>
-          </select>
+      {/* Controls: Formula Designer + Override Studio */}
+      <div className="adm-grid-2">
+        <form onSubmit={saveConfig} className="adm-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 16 }}>
+          <div>
+            <div className="adm-section-head">
+              <h3><Sliders size={17} color="var(--adm-accent)" /> Scoring Formula Designer</h3>
+              <div style={{ display: 'flex', gap: 6 }}>
+                {[
+                  { e: 70, c: 30, label: '70/30 Default' },
+                  { e: 80, c: 20, label: '80/20 Editorial' },
+                  { e: 60, c: 40, label: '60/40 Balanced' }
+                ].map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    className="adm-pill"
+                    style={{
+                      cursor: 'pointer',
+                      background: cfg.editorialWeight === preset.e ? 'var(--adm-elevated)' : 'transparent',
+                      borderColor: cfg.editorialWeight === preset.e ? 'var(--adm-accent)' : 'var(--adm-border)'
+                    }}
+                    onClick={() => setCfg({ ...cfg, editorialWeight: preset.e, communityWeight: preset.c })}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Visual Formula Preview Box */}
+            <div style={{ background: 'var(--adm-elevated)', borderRadius: 12, padding: 14, marginBottom: 16, border: '1px solid var(--adm-border)' }}>
+              <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--adm-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+                Live Server Formula
+              </div>
+              <div style={{ fontSize: 14.5, fontWeight: 700 }}>
+                Final Score = (<span style={{ color: 'var(--adm-gold)' }}>Editorial × {cfg.editorialWeight}%</span>) + (<span style={{ color: 'var(--adm-accent)' }}>Community × {cfg.communityWeight}%</span>)
+              </div>
+              <div className="adm-bar-track" style={{ height: 10, marginTop: 10, display: 'flex', background: 'rgba(244, 123, 56, 0.25)' }}>
+                <div style={{ width: `${cfg.editorialWeight}%`, background: '#D4AF63', transition: 'width 0.15s ease' }} />
+                <div style={{ width: `${cfg.communityWeight}%`, background: '#F47B38', transition: 'width 0.15s ease' }} />
+              </div>
+            </div>
+
+            <div style={{ marginBottom: 14 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 6 }}>
+                <span><strong>Editorial Weight:</strong> {cfg.editorialWeight}%</span>
+                <span><strong>Community Weight:</strong> {cfg.communityWeight}%</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={cfg.editorialWeight}
+                onChange={(e) => {
+                  const ew = Number(e.target.value);
+                  setCfg({ ...cfg, editorialWeight: ew, communityWeight: 100 - ew });
+                }}
+                style={{ width: '100%', accentColor: '#F47B38', cursor: 'pointer' }}
+              />
+            </div>
+
+            <div className="adm-form-grid">
+              <div>
+                <label className="adm-field-label">Min Approved Ratings (N)</label>
+                <input
+                  className="adm-input"
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={cfg.minRatingThreshold}
+                  onChange={(e) => setCfg({ ...cfg, minRatingThreshold: Number(e.target.value) })}
+                />
+              </div>
+              <div>
+                <label className="adm-field-label">Free Preview Positions (0–10)</label>
+                <input
+                  className="adm-input"
+                  type="number"
+                  min={0}
+                  max={10}
+                  value={cfg.freePreviewCount}
+                  onChange={(e) => setCfg({ ...cfg, freePreviewCount: Number(e.target.value) })}
+                />
+              </div>
+            </div>
+          </div>
+
+          <button className="adm-btn adm-btn-primary" type="submit" disabled={saving}>
+            {saving ? 'Propagating...' : 'Save Ranking Rules'}
+          </button>
+        </form>
+
+        <div className="adm-card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <form onSubmit={applyOverride}>
+            <div className="adm-section-head" style={{ marginBottom: 12 }}>
+              <h3><Award size={17} color="var(--adm-gold)" /> Manual Score Override Studio</h3>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div>
+                <label className="adm-field-label">Select Restaurant ({cityId === 'mumbai' ? 'Mumbai' : 'Delhi'})</label>
+                <select
+                  className="adm-select"
+                  value={overrideVenueId}
+                  onChange={(e) => setOverrideVenueId(e.target.value)}
+                  required
+                >
+                  <option value="">Choose a verified venue...</option>
+                  {eligibleVenues.map((v: any) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name} ({v.locality}) — Base {v.karanScore}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="adm-form-grid">
+                <div>
+                  <label className="adm-field-label">Override Score (0.0 – 10.0)</label>
+                  <input
+                    className="adm-input"
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    max="10"
+                    value={overrideScore}
+                    onChange={(e) => setOverrideScore(e.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="adm-field-label">Mandatory Audit Reason</label>
+                  <input
+                    className="adm-input"
+                    placeholder="e.g. Seasonal menu tie-breaker"
+                    value={overrideReason}
+                    onChange={(e) => setOverrideReason(e.target.value)}
+                    required
+                  />
+                </div>
+              </div>
+              <button className="adm-btn adm-btn-primary" type="submit" disabled={saving}>
+                <Award size={14} /> Apply Audited Override
+              </button>
+            </div>
+          </form>
+
+          <div style={{ borderTop: '1px solid var(--adm-border)', paddingTop: 12 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--adm-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>
+              Active Manual Overrides ({overrides.length})
+            </div>
+            {overrides.length === 0 ? (
+              <div style={{ fontSize: 12.5, color: 'var(--adm-muted)' }}>
+                No manual score overrides active. All venues use the automated formula.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {overrides.map((o: any) => (
+                  <div
+                    key={o.venueId}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: '8px 12px',
+                      borderRadius: 10,
+                      background: 'var(--adm-elevated)'
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: 13 }}>
+                        {o.venueName || o.venueId} → <span style={{ color: 'var(--adm-gold)' }}>{o.overrideScore}</span>
+                      </div>
+                      <div style={{ fontSize: 11.5, color: 'var(--adm-muted)' }}>{o.reason}</div>
+                    </div>
+                    <button type="button" className="adm-btn adm-btn-sm" onClick={() => clearOverride(o.venueId)}>
+                      Clear
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
+      </div>
+
+      {/* Live Per-City Top 10 Standings */}
+      <div className="adm-card adm-table-wrap">
+        <div className="adm-section-head">
+          <h3><Award size={18} color="var(--adm-gold)" /> Live {cityId === 'mumbai' ? 'Mumbai' : 'Delhi'} Top 10 Standings</h3>
+          <span style={{ fontSize: 12.5, color: 'var(--adm-muted)' }}>
+            Top {cfg.freePreviewCount} open to Free/Guest · Positions #{Math.min(10, cfg.freePreviewCount + 1)}–#10 Premium-only
+          </span>
+        </div>
+
         <table className="adm-table">
           <thead>
             <tr>
-              <th>Rank</th>
-              <th>Venue</th>
+              <th>Rank & Tier</th>
+              <th>Restaurant</th>
               <th>Karan Base</th>
-              <th>Approved Ratings</th>
+              <th>Community Ratings</th>
               <th>Rule Applied</th>
               <th>Final Score</th>
-              <th>Override</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
-            {data?.preview?.top10?.map((row: any) => (
-              <tr key={row.venue.id}>
-                <td><span className="adm-pill adm-pill-gold">#{row.rank}</span></td>
-                <td>
-                  <strong>{row.venue.name}</strong>
-                  <div style={{ fontSize: 11, color: 'var(--adm-muted)' }}>{row.venue.id} · {row.venue.locality}</div>
-                </td>
-                <td>{row.venue.karanScore}</td>
-                <td>{row.communityCount} {row.communityAvgStars ? `(${row.communityAvgStars}★)` : ''}</td>
-                <td><span className="adm-pill">{row.formulaApplied}</span></td>
-                <td><strong>{row.finalScore}</strong></td>
-                <td>
-                  {row.hasOverride ? (
-                    <button className="adm-btn adm-btn-sm" onClick={() => clearOverride(row.venue.id)}>Clear Override</button>
-                  ) : (
-                    <span style={{ fontSize: 12, color: 'var(--adm-muted)' }}>—</span>
-                  )}
-                </td>
-              </tr>
-            ))}
+            {top10.map((row: any) => {
+              const isFreeOpen = row.rank <= cfg.freePreviewCount;
+              const thumb = row.venue.galleryUrls?.[0];
+              const ruleLabel = row.formulaApplied === 'admin_override'
+                ? 'Admin Override'
+                : row.formulaApplied === 'blended_editorial_community'
+                  ? `Blended (${cfg.editorialWeight}/${cfg.communityWeight})`
+                  : `Editorial Only (<${cfg.minRatingThreshold})`;
+
+              return (
+                <tr key={row.venue.id}>
+                  <td>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <span className={`adm-pill ${row.rank <= 3 ? 'adm-pill-gold' : ''}`}>#{row.rank}</span>
+                      <span
+                        className={`adm-pill ${isFreeOpen ? 'adm-pill-success' : 'adm-pill-warning'}`}
+                        style={{ fontSize: 10.5, padding: '2px 7px' }}
+                      >
+                        {isFreeOpen ? <><Unlock size={10} /> Free</> : <><Lock size={10} /> Premium</>}
+                      </span>
+                    </div>
+                  </td>
+                  <td>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <span className="adm-avatar" style={{ borderRadius: 10 }}>
+                        {thumb ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={thumb} alt={row.venue.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        ) : (
+                          String(row.venue.name || 'R').slice(0, 1)
+                        )}
+                      </span>
+                      <div>
+                        <strong>{row.venue.name}</strong>
+                        <div style={{ fontSize: 11.5, color: 'var(--adm-muted)' }}>{row.venue.locality} · <code>{row.venue.id}</code></div>
+                      </div>
+                    </div>
+                  </td>
+                  <td><strong>{row.venue.karanScore}</strong> / 10</td>
+                  <td>
+                    {row.communityCount > 0 ? (
+                      <div>
+                        <strong>{row.communityAvgStars} ★</strong>{' '}
+                        <span style={{ color: 'var(--adm-muted)', fontSize: 12 }}>({row.communityCount} ratings)</span>
+                      </div>
+                    ) : (
+                      <span style={{ color: 'var(--adm-muted)' }}>0 ratings</span>
+                    )}
+                  </td>
+                  <td>
+                    <span className={`adm-pill ${row.hasOverride ? 'adm-pill-warning' : row.formulaApplied === 'blended_editorial_community' ? 'adm-pill-success' : ''}`}>
+                      {ruleLabel}
+                    </span>
+                    {row.overrideReason && <div style={{ fontSize: 11, color: 'var(--adm-warning)', marginTop: 3 }}>{row.overrideReason}</div>}
+                  </td>
+                  <td>
+                    <span style={{ fontSize: 17, fontWeight: 800, color: row.hasOverride ? 'var(--adm-accent)' : 'var(--adm-ink)' }}>
+                      {row.finalScore}
+                    </span>
+                  </td>
+                  <td>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {row.hasOverride ? (
+                        <button type="button" className="adm-btn adm-btn-sm" onClick={() => clearOverride(row.venue.id)}>
+                          Clear Override
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="adm-btn adm-btn-sm"
+                          onClick={() => {
+                            setOverrideVenueId(row.venue.id);
+                            setOverrideScore(String(row.finalScore));
+                            setOverrideReason('Editorial rank adjustment');
+                          }}
+                        >
+                          <Award size={12} /> Override
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
