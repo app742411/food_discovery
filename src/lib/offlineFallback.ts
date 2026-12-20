@@ -644,10 +644,18 @@ export function handleOfflineRequest(method: string, rawPath: string, bodyRaw?: 
   if (method === 'GET' && path === '/admin/venues') {
     const q = (qp.get('q') || '').toLowerCase();
     const cid = qp.get('cityId') || '';
+    const st = qp.get('status') || '';
     const filtered = s.venues
       .filter((v) => !cid || v.cityId === cid)
-      .filter((v) => !q || `${v.name} ${v.locality}`.toLowerCase().includes(q));
-    return { venues: filtered };
+      .filter((v) => !st || v.status === st)
+      .filter((v) => !q || `${v.name} ${v.locality} ${(v.cuisines || []).join(' ')}`.toLowerCase().includes(q))
+      .map((v) => {
+        const approved = s.reviews.filter((r) => r.venueId === v.id && r.moderationStatus === 'approved' && r.approvedStars != null);
+        const count = approved.length;
+        const avg = count > 0 ? Number((approved.reduce((acc, r) => acc + r.approvedStars, 0) / count).toFixed(1)) : null;
+        return { ...v, avgPriceForTwo: (v as any).avgPriceForTwo || 1200, communityCount: count, communityAvgStars: avg };
+      });
+    return { total: filtered.length, venues: filtered };
   }
   if (method === 'POST' && path === '/admin/venues') {
     const v = { id: `${body.cityId || 'mumbai'}_v_${Date.now()}`, galleryUrls: [VENUE_IMAGES[0]], dishes: [], status: 'published', isRankingEligible: true, ...body };

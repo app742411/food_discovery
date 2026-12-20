@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Plus, Search, Edit3, CheckCircle2, Globe, Sparkles, MapPin, Star,
-  UtensilsCrossed, MessageSquare, RefreshCw, AlertTriangle, X
+  UtensilsCrossed, MessageSquare, RefreshCw, AlertTriangle, X, LayoutGrid, List, ExternalLink
 } from 'lucide-react';
 import { adminFetch } from './adminApi';
 import { AdminPageHeader, AdminStatCard } from './AdminUi';
@@ -321,178 +321,438 @@ export function AdminRestaurantsPage() {
   const [venues, setVenues] = useState<any[]>([]);
   const [q, setQ] = useState('');
   const [cityId, setCityId] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'published' | 'draft' | 'archived' | 'featured'>('all');
+  const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
+  const [visibleLimit, setVisibleLimit] = useState(24);
   const [editing, setEditing] = useState<any>(null);
+  const [notice, setNotice] = useState('');
+  const [saving, setSaving] = useState(false);
 
-  const load = () => {
+  const load = useCallback(() => {
     const params = new URLSearchParams();
     if (q) params.set('q', q);
     if (cityId) params.set('cityId', cityId);
-    adminFetch(`/admin/venues?${params.toString()}`).then((d) => setVenues(d.venues));
-  };
-  useEffect(() => { load(); }, [cityId]);
+    return adminFetch(`/admin/venues?${params.toString()}`).then((d) => setVenues(d.venues || []));
+  }, [q, cityId]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  function openEditor(v?: any) {
+    if (!v) {
+      setEditing({
+        isNew: true,
+        name: '',
+        cityId: cityId || 'mumbai',
+        locality: '',
+        address: '',
+        avgPriceForTwo: 1400,
+        mapsUrl: 'https://maps.google.com/?q=',
+        photoUrl: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=1200&q=80',
+        karanScore: 8.8,
+        karanReview: '',
+        cuisinesText: 'Modern Indian',
+        dietaryText: 'Vegetarian Friendly',
+        dishesText: '',
+        isFeatured: false,
+        isRankingEligible: true,
+        isAiVerified: true,
+        status: 'published'
+      });
+      return;
+    }
+    setEditing({
+      ...v,
+      isNew: false,
+      avgPriceForTwo: v.avgPriceForTwo || 1200,
+      photoUrl: v.galleryUrls?.[0] || '',
+      cuisinesText: (v.cuisines || []).join(', '),
+      dietaryText: (v.dietaryTags || []).join(', '),
+      dishesText: (v.dishes || []).map((d: any) => d.name).join(', ')
+    });
+  }
 
   async function saveVenue(e: React.FormEvent) {
     e.preventDefault();
-    const payload = {
-      ...editing,
-      karanScore: Number(editing.karanScore),
-      cuisines: typeof editing.cuisinesText === 'string' ? editing.cuisinesText.split(',').map((s: string) => s.trim()).filter(Boolean) : editing.cuisines,
-      dietaryTags: typeof editing.dietaryText === 'string' ? editing.dietaryText.split(',').map((s: string) => s.trim()).filter(Boolean) : editing.dietaryTags
-    };
-    if (editing.isNew) {
-      await adminFetch('/admin/venues', { method: 'POST', body: JSON.stringify(payload) });
-    } else {
-      await adminFetch(`/admin/venues/${editing.id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+    setSaving(true);
+    setNotice('');
+    try {
+      const cuisines = String(editing.cuisinesText || '').split(',').map((s) => s.trim()).filter(Boolean);
+      const dietaryTags = String(editing.dietaryText || '').split(',').map((s) => s.trim()).filter(Boolean);
+      const dishNames = String(editing.dishesText || '').split(',').map((s) => s.trim()).filter(Boolean);
+      const dishes = dishNames.map((name, i) => ({
+        id: editing.dishes?.[i]?.id || `${editing.id || 'new'}_d_${i + 1}`,
+        name,
+        isMustTry: true
+      }));
+      const galleryUrls = editing.photoUrl
+        ? [String(editing.photoUrl).trim(), ...(editing.galleryUrls?.slice(1) || [])]
+        : (editing.galleryUrls || []);
+
+      const payload = {
+        ...editing,
+        karanScore: Number(editing.karanScore),
+        avgPriceForTwo: Number(editing.avgPriceForTwo || 1200),
+        cuisines,
+        dietaryTags,
+        dishes,
+        galleryUrls
+      };
+      if (editing.isNew) {
+        await adminFetch('/admin/venues', { method: 'POST', body: JSON.stringify(payload) });
+        setNotice(`Created venue "${editing.name}".`);
+      } else {
+        await adminFetch(`/admin/venues/${editing.id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+        setNotice(`Updated venue "${editing.name}".`);
+      }
+      setEditing(null);
+      await load();
+    } finally {
+      setSaving(false);
     }
-    setEditing(null);
-    load();
   }
+
+  const publishedCount = venues.filter((v) => v.status === 'published').length;
+  const featuredCount = venues.filter((v) => v.isFeatured).length;
+  const aiVerifiedCount = venues.filter((v) => v.isAiVerified).length;
+
+  const filtered = venues.filter((v) => {
+    if (statusFilter === 'featured') return Boolean(v.isFeatured);
+    if (statusFilter !== 'all') return v.status === statusFilter;
+    return true;
+  });
+  const shown = filtered.slice(0, visibleLimit);
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18, flexWrap: 'wrap', gap: 10 }}>
-        <div>
-          <span className="adm-pill adm-pill-gold" style={{ marginBottom: 8 }}>ADM-05 / ADM-06 Catalog Editor</span>
-          <h2 className="editorial" style={{ margin: 0, fontSize: 26 }}>Restaurants ({venues.length})</h2>
-        </div>
-        <button
-          className="adm-btn adm-btn-primary"
-          onClick={() =>
-            setEditing({
-              isNew: true,
-              name: '',
-              cityId: 'mumbai',
-              locality: '',
-              address: '',
-              mapsUrl: 'https://maps.google.com/?q=',
-              karanScore: 8.8,
-              karanReview: '',
-              cuisinesText: 'Modern Indian',
-              dietaryText: 'Vegetarian Friendly',
-              isFeatured: false,
-              isRankingEligible: true,
-              isAiVerified: true,
-              status: 'published'
-            })
-          }
-        >
-          <Plus size={15} /> Add Venue
-        </button>
-      </div>
+      <AdminPageHeader
+        badge="ADM-05 / ADM-06 Catalog & Editorial Studio"
+        title={`Restaurants (${venues.length})`}
+        action={
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <button type="button" className="adm-btn" onClick={load}>
+              <RefreshCw size={15} /> Refresh
+            </button>
+            <button type="button" className="adm-btn adm-btn-primary" onClick={() => openEditor()}>
+              <Plus size={15} /> Add Venue
+            </button>
+          </div>
+        }
+      />
 
-      {editing && (
-        <form onSubmit={saveVenue} className="adm-card" style={{ marginBottom: 20, borderColor: 'var(--adm-gold)' }}>
-          <h3 style={{ marginTop: 0 }}>{editing.isNew ? 'Create New Venue' : `Edit ${editing.name}`}</h3>
-          <div className="adm-form-grid" style={{ marginBottom: 14 }}>
-            <div>
-              <label className="adm-field-label">Name</label>
-              <input className="adm-input" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} required />
-            </div>
-            <div>
-              <label className="adm-field-label">City</label>
-              <select className="adm-select" value={editing.cityId} onChange={(e) => setEditing({ ...editing, cityId: e.target.value })}>
-                <option value="mumbai">Mumbai</option>
-                <option value="delhi">Delhi</option>
-                <option value="gurgaon">Gurgaon</option>
-              </select>
-            </div>
-            <div>
-              <label className="adm-field-label">Locality / Branch</label>
-              <input className="adm-input" value={editing.locality} onChange={(e) => setEditing({ ...editing, locality: e.target.value })} required />
-            </div>
-            <div>
-              <label className="adm-field-label">Karan Base Score (0–10)</label>
-              <input className="adm-input" type="number" step="0.1" min="0" max="10" value={editing.karanScore} onChange={(e) => setEditing({ ...editing, karanScore: e.target.value })} />
-            </div>
-            <div>
-              <label className="adm-field-label">Google Maps Link</label>
-              <input className="adm-input" value={editing.mapsUrl} onChange={(e) => setEditing({ ...editing, mapsUrl: e.target.value })} required />
-            </div>
-            <div>
-              <label className="adm-field-label">Visibility Status</label>
-              <select className="adm-select" value={editing.status} onChange={(e) => setEditing({ ...editing, status: e.target.value })}>
-                <option value="published">published</option>
-                <option value="draft">draft</option>
-                <option value="archived">archived</option>
-              </select>
-            </div>
-            <div>
-              <label className="adm-field-label">Cuisines (comma separated)</label>
-              <input className="adm-input" value={editing.cuisinesText ?? editing.cuisines?.join(', ')} onChange={(e) => setEditing({ ...editing, cuisinesText: e.target.value })} />
-            </div>
-            <div>
-              <label className="adm-field-label">Dietary Tags (comma separated)</label>
-              <input className="adm-input" value={editing.dietaryText ?? editing.dietaryTags?.join(', ')} onChange={(e) => setEditing({ ...editing, dietaryText: e.target.value })} />
-            </div>
-          </div>
-          <div style={{ marginBottom: 14 }}>
-            <label className="adm-field-label">Karan's Editorial Review</label>
-            <textarea className="adm-textarea" rows={3} value={editing.karanReview} onChange={(e) => setEditing({ ...editing, karanReview: e.target.value })} />
-          </div>
-          <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', marginBottom: 16 }}>
-            <label><input type="checkbox" checked={editing.isFeatured} onChange={(e) => setEditing({ ...editing, isFeatured: e.target.checked })} /> Featured / Trending</label>
-            <label><input type="checkbox" checked={editing.isRankingEligible} onChange={(e) => setEditing({ ...editing, isRankingEligible: e.target.checked })} /> Top 10 Ranking Eligible</label>
-            <label><input type="checkbox" checked={editing.isAiVerified} onChange={(e) => setEditing({ ...editing, isAiVerified: e.target.checked })} /> AI Verified (Concierge Grounding)</label>
-          </div>
-          <div style={{ display: 'flex', gap: 10 }}>
-            <button className="adm-btn adm-btn-primary" type="submit">Validate & Save Venue</button>
-            <button className="adm-btn" type="button" onClick={() => setEditing(null)}>Cancel</button>
-          </div>
-        </form>
+      {notice && (
+        <div className="adm-card adm-pill-success" style={{ marginBottom: 16, width: '100%', justifyContent: 'flex-start' }}>
+          <CheckCircle2 size={16} /> {notice}
+        </div>
       )}
 
-      <div className="adm-card" style={{ marginBottom: 16, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-        <div style={{ flex: 1, minWidth: 220, position: 'relative' }}>
-          <Search size={15} style={{ position: 'absolute', left: 12, top: 12, color: 'var(--adm-muted)' }} />
-          <input className="adm-input" style={{ paddingLeft: 36 }} placeholder="Search venue or locality..." value={q} onChange={(e) => setQ(e.target.value)} />
-        </div>
-        <select className="adm-select" style={{ width: 180 }} value={cityId} onChange={(e) => setCityId(e.target.value)}>
-          <option value="">All Cities</option>
-          <option value="mumbai">Mumbai</option>
-          <option value="delhi">Delhi</option>
-        </select>
-        <button className="adm-btn" onClick={load}>Filter</button>
+      {/* KPI Strip */}
+      <div className="adm-grid-kpis" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
+        <AdminStatCard icon={<UtensilsCrossed size={14} />} label="Catalog Venues" value={venues.length} hint="Filtered city scope" />
+        <AdminStatCard icon={<CheckCircle2 size={14} color="var(--adm-success)" />} label="Published Live" value={publishedCount} hint="Visible in search & details" hintColor="var(--adm-success)" />
+        <AdminStatCard icon={<Star size={14} color="var(--adm-gold)" />} label="Featured & Top 10" value={featuredCount} hint="Homepage & ranking highlights" hintColor="var(--adm-gold)" />
+        <AdminStatCard icon={<Sparkles size={14} color="var(--adm-accent)" />} label="AI-Verified Records" value={aiVerifiedCount} hint="Concierge grounded dining" />
       </div>
 
-      <div className="adm-card adm-table-wrap">
-        <table className="adm-table">
-          <thead>
-            <tr>
-              <th>Venue & Locality</th>
-              <th>City</th>
-              <th>Base Score</th>
-              <th>Community</th>
-              <th>Flags</th>
-              <th>Status</th>
-              <th>Edit</th>
-            </tr>
-          </thead>
-          <tbody>
-            {venues.slice(0, 80).map((v) => (
-              <tr key={v.id}>
-                <td>
-                  <strong>{v.name}</strong>
-                  <div style={{ fontSize: 12, color: 'var(--adm-muted)' }}>{v.locality}</div>
-                </td>
-                <td style={{ textTransform: 'capitalize' }}>{v.cityId}</td>
-                <td>{v.karanScore}</td>
-                <td>{v.communityCount > 0 ? `${v.communityAvgStars}★ (${v.communityCount})` : '—'}</td>
-                <td>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {v.isAiVerified && <span className="adm-pill adm-pill-success"><Sparkles size={11} /> AI</span>}
-                    {v.isRankingEligible && <span className="adm-pill adm-pill-gold"><Globe size={11} /> Top10</span>}
-                    {v.isFeatured && <span className="adm-pill"><CheckCircle2 size={11} /> Featured</span>}
-                  </div>
-                </td>
-                <td><span className={`adm-pill ${v.status === 'published' ? 'adm-pill-success' : 'adm-pill-warning'}`}>{v.status}</span></td>
-                <td>
-                  <button className="adm-btn adm-btn-sm" onClick={() => setEditing(v)}><Edit3 size={13} /> Edit</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {/* Create / Edit Modal */}
+      {editing && (
+        <div
+          onClick={() => setEditing(null)}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(8, 17, 23, 0.78)', zIndex: 100, display: 'grid', placeItems: 'center', padding: 20, overflowY: 'auto' }}
+        >
+          <form
+            onSubmit={saveVenue}
+            onClick={(e) => e.stopPropagation()}
+            className="adm-card"
+            style={{ width: '100%', maxWidth: 760, maxHeight: '90vh', overflowY: 'auto', borderColor: 'var(--adm-gold)' }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <div>
+                <span className="adm-pill adm-pill-gold" style={{ marginBottom: 4 }}>ADM-06 Venue Editor</span>
+                <h3 style={{ margin: 0 }}>{editing.isNew ? 'Create New Restaurant' : `Edit ${editing.name}`}</h3>
+              </div>
+              <button type="button" className="adm-btn adm-btn-sm" onClick={() => setEditing(null)}><X size={14} /></button>
+            </div>
+
+            {editing.photoUrl && (
+              <div style={{ height: 150, borderRadius: 14, overflow: 'hidden', marginBottom: 14, border: '1px solid var(--adm-border)', background: 'var(--adm-elevated)' }}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={editing.photoUrl} alt="Venue preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              </div>
+            )}
+
+            <div className="adm-form-grid" style={{ marginBottom: 14 }}>
+              <div>
+                <label className="adm-field-label">Restaurant Name</label>
+                <input className="adm-input" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} required />
+              </div>
+              <div>
+                <label className="adm-field-label">City</label>
+                <select className="adm-select" value={editing.cityId} onChange={(e) => setEditing({ ...editing, cityId: e.target.value })}>
+                  <option value="mumbai">Mumbai</option>
+                  <option value="delhi">Delhi</option>
+                  <option value="gurgaon">Gurgaon</option>
+                </select>
+              </div>
+              <div>
+                <label className="adm-field-label">Locality / Branch</label>
+                <input className="adm-input" value={editing.locality} onChange={(e) => setEditing({ ...editing, locality: e.target.value })} required />
+              </div>
+              <div>
+                <label className="adm-field-label">Street Address</label>
+                <input className="adm-input" value={editing.address || ''} onChange={(e) => setEditing({ ...editing, address: e.target.value })} />
+              </div>
+              <div>
+                <label className="adm-field-label">Karan Base Score (0–10)</label>
+                <input className="adm-input" type="number" step="0.1" min="0" max="10" value={editing.karanScore} onChange={(e) => setEditing({ ...editing, karanScore: e.target.value })} />
+              </div>
+              <div>
+                <label className="adm-field-label">Approx. Price for Two (₹)</label>
+                <input className="adm-input" type="number" min="100" step="50" value={editing.avgPriceForTwo} onChange={(e) => setEditing({ ...editing, avgPriceForTwo: e.target.value })} />
+              </div>
+              <div>
+                <label className="adm-field-label">Visibility Status</label>
+                <select className="adm-select" value={editing.status} onChange={(e) => setEditing({ ...editing, status: e.target.value })}>
+                  <option value="published">published</option>
+                  <option value="draft">draft</option>
+                  <option value="archived">archived</option>
+                </select>
+              </div>
+              <div>
+                <label className="adm-field-label">Google Maps Link</label>
+                <input className="adm-input" value={editing.mapsUrl} onChange={(e) => setEditing({ ...editing, mapsUrl: e.target.value })} required />
+              </div>
+              <div>
+                <label className="adm-field-label">Cuisines (comma separated)</label>
+                <input className="adm-input" value={editing.cuisinesText} onChange={(e) => setEditing({ ...editing, cuisinesText: e.target.value })} />
+              </div>
+              <div>
+                <label className="adm-field-label">Dietary Tags (comma separated)</label>
+                <input className="adm-input" value={editing.dietaryText} onChange={(e) => setEditing({ ...editing, dietaryText: e.target.value })} />
+              </div>
+            </div>
+
+            <div style={{ marginBottom: 14 }}>
+              <label className="adm-field-label">Primary Photo URL</label>
+              <input className="adm-input" value={editing.photoUrl || ''} onChange={(e) => setEditing({ ...editing, photoUrl: e.target.value })} placeholder="https://..." />
+            </div>
+
+            <div style={{ marginBottom: 14 }}>
+              <label className="adm-field-label">Must-Try Signature Dishes (comma separated)</label>
+              <input className="adm-input" value={editing.dishesText || ''} onChange={(e) => setEditing({ ...editing, dishesText: e.target.value })} placeholder="Kejriwal Toast, Crab Sukha..." />
+            </div>
+
+            <div style={{ marginBottom: 14 }}>
+              <label className="adm-field-label">Karan&apos;s Editorial Review</label>
+              <textarea className="adm-textarea" rows={3} value={editing.karanReview || ''} onChange={(e) => setEditing({ ...editing, karanReview: e.target.value })} />
+            </div>
+
+            <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', marginBottom: 18 }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13.5 }}>
+                <input type="checkbox" checked={Boolean(editing.isFeatured)} onChange={(e) => setEditing({ ...editing, isFeatured: e.target.checked })} /> Featured / Trending
+              </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13.5 }}>
+                <input type="checkbox" checked={Boolean(editing.isRankingEligible)} onChange={(e) => setEditing({ ...editing, isRankingEligible: e.target.checked })} /> Top 10 Ranking Eligible
+              </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13.5 }}>
+                <input type="checkbox" checked={Boolean(editing.isAiVerified)} onChange={(e) => setEditing({ ...editing, isAiVerified: e.target.checked })} /> AI Verified
+              </label>
+            </div>
+
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+              <button className="adm-btn" type="button" onClick={() => setEditing(null)}>Cancel</button>
+              <button className="adm-btn adm-btn-primary" type="submit" disabled={saving}>
+                {saving ? 'Saving...' : 'Validate & Save Venue'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Search & Filter Controls */}
+      <div className="adm-card" style={{ marginBottom: 20 }}>
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}>
+          <div style={{ flex: 1, minWidth: 220, position: 'relative' }}>
+            <Search size={15} style={{ position: 'absolute', left: 12, top: 12, color: 'var(--adm-muted)' }} />
+            <input
+              className="adm-input"
+              style={{ paddingLeft: 36 }}
+              placeholder="Search restaurant, locality, or cuisine..."
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setVisibleLimit(24);
+              }}
+            />
+          </div>
+          <select className="adm-select" style={{ width: 170 }} value={cityId} onChange={(e) => { setCityId(e.target.value); setVisibleLimit(24); }}>
+            <option value="">All Cities</option>
+            <option value="mumbai">Mumbai</option>
+            <option value="delhi">Delhi</option>
+          </select>
+          <div className="adm-theme-segmented">
+            <button type="button" className={`adm-theme-btn ${viewMode === 'grid' ? 'active' : ''}`} onClick={() => setViewMode('grid')}>
+              <LayoutGrid size={13} /> Cards
+            </button>
+            <button type="button" className={`adm-theme-btn ${viewMode === 'table' ? 'active' : ''}`} onClick={() => setViewMode('table')}>
+              <List size={13} /> Table
+            </button>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {([
+            ['all', `All (${venues.length})`],
+            ['published', `Published (${publishedCount})`],
+            ['featured', `Featured (${featuredCount})`],
+            ['draft', 'Draft'],
+            ['archived', 'Archived']
+          ] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              className={`adm-btn adm-btn-sm ${statusFilter === key ? 'adm-btn-primary' : ''}`}
+              onClick={() => setStatusFilter(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
+
+      {/* Grid View or Table View */}
+      {viewMode === 'grid' ? (
+        <div className="adm-form-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))' }}>
+          {shown.map((v) => {
+            const thumb = v.galleryUrls?.[0] || DEFAULT_CITY_HERO[v.cityId] || DEFAULT_CITY_HERO.mumbai;
+            return (
+              <div key={v.id} className="adm-card" style={{ padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                <div>
+                  <div style={{ position: 'relative', height: 148, background: 'var(--adm-elevated)' }}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={thumb} alt={v.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    <div
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        background: 'linear-gradient(180deg, rgba(11,22,29,0.12) 0%, rgba(11,22,29,0.78) 100%)',
+                        padding: 12,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'space-between'
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span className={`adm-pill ${v.status === 'published' ? 'adm-pill-success' : 'adm-pill-warning'}`} style={{ background: 'rgba(11,22,29,0.82)', fontSize: 10.5 }}>
+                          {v.status.toUpperCase()}
+                        </span>
+                        <span className="adm-pill adm-pill-gold" style={{ background: 'rgba(11,22,29,0.85)', fontSize: 11.5 }}>
+                          {v.karanScore} ★
+                        </span>
+                      </div>
+                      <div>
+                        <div style={{ fontWeight: 800, fontSize: 17, color: '#FFFFFF' }}>{v.name}</div>
+                        <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.82)' }}>
+                          {v.locality} · <span style={{ textTransform: 'capitalize' }}>{v.cityId}</span>
+                          {v.avgPriceForTwo ? ` · ₹${v.avgPriceForTwo} for 2` : ''}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={{ padding: 14 }}>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+                      {(v.cuisines || []).slice(0, 2).map((c: string) => (
+                        <span key={c} className="adm-pill" style={{ fontSize: 11 }}>{c}</span>
+                      ))}
+                      {v.isFeatured && <span className="adm-pill adm-pill-gold" style={{ fontSize: 11 }}>Featured</span>}
+                      {v.isAiVerified && <span className="adm-pill adm-pill-success" style={{ fontSize: 11 }}>AI Verified</span>}
+                    </div>
+                    <p style={{ margin: 0, fontSize: 12.5, color: 'var(--adm-muted)', lineHeight: 1.45, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                      {v.karanReview || 'Verified table entry.'}
+                    </p>
+                    <div style={{ marginTop: 8, fontSize: 12, color: 'var(--adm-ink)' }}>
+                      Community: <strong>{v.communityCount > 0 ? `${v.communityAvgStars} ★ (${v.communityCount})` : 'No ratings yet'}</strong>
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ padding: '10px 14px', borderTop: '1px solid var(--adm-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  {v.mapsUrl ? (
+                    <a href={v.mapsUrl} target="_blank" rel="noreferrer" className="adm-btn adm-btn-sm">
+                      <ExternalLink size={12} /> Maps
+                    </a>
+                  ) : <span />}
+                  <button type="button" className="adm-btn adm-btn-sm adm-btn-primary" onClick={() => openEditor(v)}>
+                    <Edit3 size={12} /> Edit Venue
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="adm-card adm-table-wrap">
+          <table className="adm-table">
+            <thead>
+              <tr>
+                <th>Venue & Locality</th>
+                <th>City</th>
+                <th>Base Score</th>
+                <th>Community</th>
+                <th>Flags</th>
+                <th>Status</th>
+                <th>Edit</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((v) => (
+                <tr key={v.id}>
+                  <td>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <span className="adm-avatar" style={{ borderRadius: 10 }}>
+                        {v.galleryUrls?.[0] ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={v.galleryUrls[0]} alt={v.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        ) : (
+                          String(v.name || 'R').slice(0, 1)
+                        )}
+                      </span>
+                      <div>
+                        <strong>{v.name}</strong>
+                        <div style={{ fontSize: 12, color: 'var(--adm-muted)' }}>{v.locality}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td style={{ textTransform: 'capitalize' }}>{v.cityId}</td>
+                  <td><strong>{v.karanScore}</strong> ★</td>
+                  <td>{v.communityCount > 0 ? `${v.communityAvgStars}★ (${v.communityCount})` : '—'}</td>
+                  <td>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      {v.isAiVerified && <span className="adm-pill adm-pill-success"><Sparkles size={11} /> AI</span>}
+                      {v.isRankingEligible && <span className="adm-pill adm-pill-gold"><Globe size={11} /> Top10</span>}
+                      {v.isFeatured && <span className="adm-pill"><CheckCircle2 size={11} /> Featured</span>}
+                    </div>
+                  </td>
+                  <td><span className={`adm-pill ${v.status === 'published' ? 'adm-pill-success' : 'adm-pill-warning'}`}>{v.status}</span></td>
+                  <td>
+                    <button type="button" className="adm-btn adm-btn-sm adm-btn-primary" onClick={() => openEditor(v)}><Edit3 size={13} /> Edit</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {filtered.length > shown.length && (
+        <div style={{ textAlign: 'center', marginTop: 18 }}>
+          <button type="button" className="adm-btn" onClick={() => setVisibleLimit((n) => n + 24)}>
+            Load 24 More Restaurants ({filtered.length - shown.length} remaining)
+          </button>
+        </div>
+      )}
     </div>
   );
 }
