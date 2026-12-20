@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   Users, Crown, MapPin, Sparkles, AlertTriangle, ArrowRight, IndianRupee, Globe,
-  UserPlus, Activity, CreditCard, Award, MessageSquareWarning, Bookmark, RefreshCw, ShieldCheck
+  UserPlus, Activity, CreditCard, Award, MessageSquareWarning, Bookmark, RefreshCw, ShieldCheck,
+  TrendingUp, BarChart3
 } from 'lucide-react';
 import { adminFetch } from './adminApi';
 import { AdminPageHeader, AdminStatCard } from './AdminUi';
+import { RevenueTrendChart, UserGrowthBarChart, MembershipDonutChart } from './AdminCharts';
 
 function formatInr(amount: number): string {
   return `₹${Number(amount || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
@@ -50,7 +52,7 @@ export function AdminOverviewPage({ onNavigate }: { onNavigate: (tab: string) =>
   if (error) return <div className="adm-card adm-pill-danger">{error}</div>;
   if (!data) return <div className="adm-card">Loading executive dashboard...</div>;
 
-  const { kpis, earningsBreakdown, userPulse, featurePulse, attentionQueue } = data;
+  const { kpis, earningsBreakdown, userPulse, featurePulse, analyticsSeries, attentionQueue } = data;
   const aiPct = kpis.aiMonthlyBudget > 0 ? (kpis.aiMonthlyUsed / kpis.aiMonthlyBudget) * 100 : 0;
 
   return (
@@ -73,11 +75,11 @@ export function AdminOverviewPage({ onNavigate }: { onNavigate: (tab: string) =>
         }
       />
 
-      {/* Row 1: Executive KPI Strip */}
+      {/* Row 1: Symmetrical 3 x 2 Executive KPI Strip */}
       <div className="adm-grid-kpis">
         <AdminStatCard
           icon={<Users size={14} />}
-          label="Total & Active Users"
+          label="Active & Total Users"
           value={`${kpis.activeUsers ?? kpis.totalCustomers} / ${kpis.totalCustomers}`}
           hint={`+${kpis.newUsers7d ?? 0} new in 7d · +${kpis.newUsersToday ?? 0} today`}
           hintColor="var(--adm-success)"
@@ -111,41 +113,53 @@ export function AdminOverviewPage({ onNavigate }: { onNavigate: (tab: string) =>
         />
         <AdminStatCard
           icon={<Bookmark size={14} color="var(--adm-gold)" />}
-          label="Diner Activity"
+          label="Diner Engagement"
           value={`${kpis.approvedReviews ?? 0} Reviews`}
           hint={`${kpis.totalBookmarks ?? 0} saved table bookmarks`}
         />
       </div>
 
-      {/* Row 2: Membership Earnings & Recent Transactions */}
+      {/* Row 2: Visual Charts — Revenue Trend & User Growth */}
       <div className="adm-grid-2">
         <div className="adm-card">
           <div className="adm-section-head">
-            <h3><CreditCard size={18} color="var(--adm-gold)" /> Membership Earnings Breakdown</h3>
+            <h3><TrendingUp size={18} color="var(--adm-accent)" /> Membership Earnings & MRR Trend</h3>
+            <span className="adm-pill adm-pill-success">ARR {formatInr(kpis.estimatedAnnualRunRateInr)}</span>
+          </div>
+          <RevenueTrendChart points={analyticsSeries?.revenueTrend || []} />
+        </div>
+
+        <div className="adm-card">
+          <div className="adm-section-head">
+            <h3><BarChart3 size={18} color="var(--adm-success)" /> Active vs. New User Growth</h3>
+            <span className="adm-pill adm-pill-gold">+{kpis.newUsers7d ?? 0} this week</span>
+          </div>
+          <UserGrowthBarChart points={analyticsSeries?.userGrowth || []} />
+        </div>
+      </div>
+
+      {/* Row 3: Membership Revenue Channels & Recent Payments */}
+      <div className="adm-grid-2">
+        <div className="adm-card">
+          <div className="adm-section-head">
+            <h3><CreditCard size={18} color="var(--adm-gold)" /> Revenue Mix & Plan Distribution</h3>
             <button type="button" className="adm-btn adm-btn-sm" onClick={() => onNavigate('subscriptions')}>
               Subscriptions <ArrowRight size={13} />
             </button>
           </div>
 
-          <div className="adm-mini-grid" style={{ marginBottom: 18 }}>
-            <div className="adm-mini-stat">
-              <div style={{ fontSize: 11.5, color: 'var(--adm-muted)' }}>Gross Verified Earnings</div>
-              <div style={{ fontSize: 20, fontWeight: 700, marginTop: 2 }}>{formatInr(kpis.totalMembershipEarningsInr)}</div>
-            </div>
-            <div className="adm-mini-stat">
-              <div style={{ fontSize: 11.5, color: 'var(--adm-muted)' }}>Monthly Recurring (MRR)</div>
-              <div style={{ fontSize: 20, fontWeight: 700, marginTop: 2, color: 'var(--adm-success)' }}>{formatInr(kpis.estimatedMonthlyRevenueInr)}</div>
-            </div>
-            <div className="adm-mini-stat">
-              <div style={{ fontSize: 11.5, color: 'var(--adm-muted)' }}>Auto-Renew Active</div>
-              <div style={{ fontSize: 20, fontWeight: 700, marginTop: 2 }}>{earningsBreakdown?.autoRenewCount ?? kpis.activePaidMembers}</div>
-            </div>
+          <div style={{ marginBottom: 18, paddingBottom: 16, borderBottom: '1px solid var(--adm-border)' }}>
+            <MembershipDonutChart
+              paidUsers={userPulse?.paidUsers ?? kpis.activePaidMembers}
+              freeUsers={userPulse?.freeUsers ?? kpis.freeUsers ?? 0}
+              conversionPct={kpis.premiumConversionPct ?? 0}
+            />
           </div>
 
           <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--adm-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10 }}>
             By Subscription Plan
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 18 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 16 }}>
             {(earningsBreakdown?.byPlan || []).map((plan: any) => (
               <div key={plan.id}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, gap: 8 }}>
@@ -184,42 +198,57 @@ export function AdminOverviewPage({ onNavigate }: { onNavigate: (tab: string) =>
           </div>
         </div>
 
-        <div className="adm-card">
-          <div className="adm-section-head">
-            <h3><IndianRupee size={18} color="var(--adm-accent)" /> Recent Membership Payments</h3>
-            <span className="adm-pill adm-pill-success">Server Verified</span>
-          </div>
-          <div className="adm-table-wrap">
-            <table className="adm-table">
-              <thead>
-                <tr>
-                  <th>Member</th>
-                  <th>Plan</th>
-                  <th>Channel</th>
-                  <th>Amount</th>
-                  <th>Date</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(earningsBreakdown?.recentPayments || []).map((tx: any) => (
-                  <tr key={tx.id}>
-                    <td>
-                      <div style={{ fontWeight: 700 }}>{tx.accountName}</div>
-                      <div style={{ fontSize: 11.5, color: 'var(--adm-muted)' }}>{tx.accountEmail}</div>
-                    </td>
-                    <td>{tx.planName}</td>
-                    <td><span className="adm-pill">{providerLabel(tx.provider)}</span></td>
-                    <td style={{ fontWeight: 700, color: 'var(--adm-success)' }}>{formatInr(tx.amountInr)}</td>
-                    <td style={{ fontSize: 12, color: 'var(--adm-muted)' }}>{String(tx.processedAt || '').slice(0, 10)}</td>
+        <div className="adm-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+          <div>
+            <div className="adm-section-head">
+              <h3><IndianRupee size={18} color="var(--adm-accent)" /> Recent Membership Payments</h3>
+              <span className="adm-pill adm-pill-success">Server Verified</span>
+            </div>
+            <div className="adm-table-wrap">
+              <table className="adm-table">
+                <thead>
+                  <tr>
+                    <th>Member</th>
+                    <th>Plan</th>
+                    <th>Channel</th>
+                    <th>Amount</th>
+                    <th>Date</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {(earningsBreakdown?.recentPayments || []).map((tx: any) => (
+                    <tr key={tx.id}>
+                      <td>
+                        <div style={{ fontWeight: 700 }}>{tx.accountName}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--adm-muted)' }}>{tx.accountEmail}</div>
+                      </td>
+                      <td>{tx.planName}</td>
+                      <td><span className="adm-pill">{providerLabel(tx.provider)}</span></td>
+                      <td style={{ fontWeight: 700, color: 'var(--adm-success)' }}>{formatInr(tx.amountInr)}</td>
+                      <td style={{ fontSize: 12, color: 'var(--adm-muted)' }}>{String(tx.processedAt || '').slice(0, 10)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="adm-mini-grid" style={{ marginTop: 16 }}>
+            <div className="adm-mini-stat">
+              <div style={{ fontSize: 11.5, color: 'var(--adm-muted)' }}>Gross Verified Earnings</div>
+              <div style={{ fontSize: 19, fontWeight: 700, marginTop: 2 }}>{formatInr(kpis.totalMembershipEarningsInr)}</div>
+            </div>
+            <div className="adm-mini-stat">
+              <div style={{ fontSize: 11.5, color: 'var(--adm-muted)' }}>Auto-Renew Active</div>
+              <div style={{ fontSize: 19, fontWeight: 700, marginTop: 2, color: 'var(--adm-success)' }}>
+                {earningsBreakdown?.autoRenewCount ?? kpis.activePaidMembers}
+              </div>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Row 3: User Lifecycle, New Users & Active Users */}
+      {/* Row 4: User Lifecycle & New/Active Members */}
       <div className="adm-grid-2">
         <div className="adm-card">
           <div className="adm-section-head">
@@ -251,14 +280,14 @@ export function AdminOverviewPage({ onNavigate }: { onNavigate: (tab: string) =>
               <div style={{ fontSize: 11, color: 'var(--adm-muted)' }}>Monthly signups</div>
             </div>
             <div className="adm-mini-stat">
-              <div style={{ fontSize: 11.5, color: 'var(--adm-muted)' }}>Premium / Free</div>
-              <div style={{ fontSize: 22, fontWeight: 700 }}>{userPulse?.paidUsers ?? 0} / {userPulse?.freeUsers ?? 0}</div>
-              <div style={{ fontSize: 11, color: 'var(--adm-muted)' }}>Tier split</div>
+              <div style={{ fontSize: 11.5, color: 'var(--adm-muted)' }}>Verified Contacts</div>
+              <div style={{ fontSize: 22, fontWeight: 700 }}>{userPulse?.verifiedContactUsers ?? 0}</div>
+              <div style={{ fontSize: 11, color: 'var(--adm-muted)' }}>Email or Phone</div>
             </div>
             <div className="adm-mini-stat">
-              <div style={{ fontSize: 11.5, color: 'var(--adm-muted)' }}>Verified & AI Opt-In</div>
-              <div style={{ fontSize: 22, fontWeight: 700 }}>{userPulse?.verifiedContactUsers ?? 0} / {userPulse?.aiConsentedUsers ?? 0}</div>
-              <div style={{ fontSize: 11, color: 'var(--adm-muted)' }}>Suspended: {userPulse?.suspendedUsers ?? 0}</div>
+              <div style={{ fontSize: 11.5, color: 'var(--adm-muted)' }}>AI Opt-In / Suspended</div>
+              <div style={{ fontSize: 22, fontWeight: 700 }}>{userPulse?.aiConsentedUsers ?? 0} / {userPulse?.suspendedUsers ?? 0}</div>
+              <div style={{ fontSize: 11, color: 'var(--adm-muted)' }}>Deleted: {userPulse?.deletedUsers ?? 0}</div>
             </div>
           </div>
         </div>
@@ -266,7 +295,7 @@ export function AdminOverviewPage({ onNavigate }: { onNavigate: (tab: string) =>
         <div className="adm-card">
           <div className="adm-section-head">
             <h3><Activity size={18} color="var(--adm-gold)" /> New & Active Members</h3>
-            <span className="adm-pill adm-pill-gold">Sorted by Latest Signup</span>
+            <span className="adm-pill adm-pill-gold">Latest Signups</span>
           </div>
           <div className="adm-table-wrap">
             <table className="adm-table">
@@ -319,11 +348,11 @@ export function AdminOverviewPage({ onNavigate }: { onNavigate: (tab: string) =>
         </div>
       </div>
 
-      {/* Row 4: All Platform Features & City Coverage */}
+      {/* Row 5: Platform Features & City Coverage */}
       <div className="adm-card" style={{ marginBottom: 24 }}>
         <div className="adm-section-head">
           <h3><ShieldCheck size={18} color="var(--adm-success)" /> Platform Features & City Coverage</h3>
-          <span style={{ fontSize: 12.5, color: 'var(--adm-muted)' }}>Live operational status across every V1 module</span>
+          <span style={{ fontSize: 12.5, color: 'var(--adm-muted)' }}>Live status across every V1 module</span>
         </div>
 
         <div className="adm-form-grid">
@@ -361,7 +390,7 @@ export function AdminOverviewPage({ onNavigate }: { onNavigate: (tab: string) =>
         </div>
       </div>
 
-      {/* Row 5: Items Requiring Operator Attention */}
+      {/* Row 6: Items Requiring Operator Attention */}
       <div className="adm-card">
         <div className="adm-section-head">
           <h3><AlertTriangle size={18} color="var(--adm-warning)" /> Items Requiring Operator Attention</h3>

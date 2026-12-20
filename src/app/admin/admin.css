@@ -39,7 +39,7 @@
 
 .adm-shell {
   display: grid;
-  grid-template-columns: 272px 1fr;
+  grid-template-columns: 272px minmax(0, 1fr);
   min-height: 100vh;
   background: var(--adm-canvas);
   color: var(--adm-ink);
@@ -54,9 +54,11 @@
   gap: 5px;
   position: sticky;
   top: 0;
+  align-self: start;
   height: 100vh;
   overflow-y: auto;
   color: #F4F6F8;
+  z-index: 30;
 }
 
 .adm-brand-lockup {
@@ -134,9 +136,21 @@
 
 .adm-grid-kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
   margin-bottom: 24px;
+}
+
+@media (max-width: 1180px) {
+  .adm-grid-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .adm-grid-kpis {
+    grid-template-columns: 1fr;
+  }
 }
 
 .adm-card {
