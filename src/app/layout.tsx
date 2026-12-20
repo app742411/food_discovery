@@ -26,6 +26,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'),
   title: 'Palate by Karan — Curated Food Discovery for Mumbai & Delhi',
   description: 'Karan-verified culinary discovery, unbought Top 10 city rankings, and a grounded AI Food Concierge for iPhone, iPad, and Android.',
   openGraph: {
