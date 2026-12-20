@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { LiveCityHighlights } from '../components/SiteComponents';
+import { StoreDownloadCards } from '../components/StoreDownloadSection';
 
 export default function HomePage() {
   return (
@@ -244,29 +245,7 @@ export default function HomePage() {
             Available natively for iPhone, iPad, and Android phones with automatic Day/Night Dark & Light modes and seamless cross-device account restore.
           </p>
 
-          <div className="grid-2" style={{ marginBottom: 28 }}>
-            <div className="download-card">
-              <span className="badge badge-gold">Apple Ecosystem</span>
-              <h3 style={{ margin: '12px 0 6px', color: '#FFFFFF', fontSize: 21 }}>App Store (iPhone & iPad)</h3>
-              <p style={{ color: '#B4C5CF', fontSize: 14.5, margin: '0 0 18px' }}>
-                Adaptive phone & iPad master-detail navigation, Sign in with Apple, and Apple In-App Purchase.
-              </p>
-              <a className="btn btn-light" href="https://apps.apple.com" target="_blank" rel="noreferrer">
-                Download on the App Store
-              </a>
-            </div>
-
-            <div className="download-card">
-              <span className="badge">Android Ecosystem</span>
-              <h3 style={{ margin: '12px 0 6px', color: '#FFFFFF', fontSize: 21 }}>Google Play Store</h3>
-              <p style={{ color: '#B4C5CF', fontSize: 14.5, margin: '0 0 18px' }}>
-                Material 3 Expressive design, Google One-Tap Sign-In, Phone OTP, and Google Play Billing.
-              </p>
-              <a className="btn btn-primary" href="https://play.google.com" target="_blank" rel="noreferrer">
-                Get it on Google Play
-              </a>
-            </div>
-          </div>
+          <StoreDownloadCards />
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14, borderTop: '1px solid rgba(255,255,255,0.14)', paddingTop: 22 }}>
             <span style={{ fontSize: 14, color: '#B4C5CF' }}>
