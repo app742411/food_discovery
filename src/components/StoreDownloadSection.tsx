@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import Lottie from 'lottie-react';
+import dynamic from 'next/dynamic';
+
+const LottiePlayer = dynamic(() => import('lottie-react').then((m) => m.Lottie), { ssr: false });
 
 function createDownloadLottie(rgbColor: [number, number, number]) {
   const [r, g, b] = rgbColor;
@@ -237,7 +239,7 @@ export function StoreDownloadCards() {
             <h3 style={{ margin: '10px 0 6px', color: '#FFFFFF', fontSize: 21 }}>App Store (iPhone & iPad)</h3>
           </div>
           <div style={{ width: 56, height: 56, flexShrink: 0 }} aria-hidden="true">
-            <Lottie animationData={IOS_LOTTIE} loop />
+            <LottiePlayer src={IOS_LOTTIE} autoplay loop style={{ width: 56, height: 56 }} />
           </div>
         </div>
         <p style={{ color: '#B4C5CF', fontSize: 14.5, margin: '0 0 18px' }}>
@@ -265,7 +267,7 @@ export function StoreDownloadCards() {
             <h3 style={{ margin: '10px 0 6px', color: '#FFFFFF', fontSize: 21 }}>Google Play Store</h3>
           </div>
           <div style={{ width: 56, height: 56, flexShrink: 0 }} aria-hidden="true">
-            <Lottie animationData={ANDROID_LOTTIE} loop />
+            <LottiePlayer src={ANDROID_LOTTIE} autoplay loop style={{ width: 56, height: 56 }} />
           </div>
         </div>
         <p style={{ color: '#B4C5CF', fontSize: 14.5, margin: '0 0 18px' }}>
