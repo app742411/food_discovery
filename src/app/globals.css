@@ -5,11 +5,11 @@
   --elevated: #F2ECE1;
   --navy: #142A36;
   --navy-deep: #0E1F28;
-  --ink: #142A36;
-  --muted: #526773;
+  --ink: #10232E;
+  --muted: #3D5360;
   --accent: #F47B38;
   --accent-hover: #DF6624;
-  --gold: #A67C2E;
+  --gold: #9A7020;
   --green: #1F7A4C;
   --border: rgba(20, 42, 54, 0.11);
   --border-strong: rgba(20, 42, 54, 0.18);
@@ -24,11 +24,11 @@
   --elevated: #182F3D;
   --navy: #142A36;
   --navy-deep: #081117;
-  --ink: #F4F6F8;
-  --muted: #9BB0BC;
+  --ink: #F8FAFC;
+  --muted: #B8CAD4;
   --accent: #F47B38;
   --accent-hover: #FF8E52;
-  --gold: #D4AF63;
+  --gold: #E0BC6D;
   --green: #38A169;
   --border: rgba(255, 255, 255, 0.10);
   --border-strong: rgba(255, 255, 255, 0.18);
@@ -50,15 +50,22 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
-  line-height: 1.6;
+  font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 16px;
+  line-height: 1.62;
+  -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 .editorial {
-  font-family: Georgia, 'Times New Roman', serif;
-  letter-spacing: -0.02em;
+  font-family: var(--font-editorial), Georgia, serif;
+  font-variation-settings: 'opsz' 48;
+  letter-spacing: -0.025em;
+}
+
+code, pre, .font-mono {
+  font-family: var(--font-mono), monospace;
 }
 
 .container {
@@ -208,16 +215,19 @@ body {
 }
 
 .hero-title {
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: clamp(2.15rem, 3.8vw, 3.75rem);
+  font-family: var(--font-editorial), Georgia, serif;
+  font-variation-settings: 'opsz' 72;
+  font-weight: 700;
+  font-size: clamp(2.2rem, 3.9vw, 3.85rem);
   margin: 16px 0 16px;
   line-height: 1.08;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.028em;
 }
 
 .hero-desc {
   color: var(--muted);
-  font-size: clamp(15px, 1.3vw, 18px);
+  font-size: clamp(15.5px, 1.35vw, 18.5px);
+  font-weight: 500;
   margin: 0 0 28px;
   max-width: 580px;
   line-height: 1.65;
@@ -329,17 +339,20 @@ body {
 }
 
 .section-title {
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: clamp(1.8rem, 2.8vw, 2.6rem);
+  font-family: var(--font-editorial), Georgia, serif;
+  font-variation-settings: 'opsz' 48;
+  font-weight: 700;
+  font-size: clamp(1.85rem, 2.9vw, 2.65rem);
   margin: 10px 0 10px;
   line-height: 1.15;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
 }
 
 .section-sub {
   margin: 0;
   color: var(--muted);
-  font-size: 16.5px;
+  font-size: 17px;
+  font-weight: 500;
 }
 
 /* Cards & Grids */
