@@ -184,9 +184,12 @@ body {
   color: #FFFFFF;
 }
 
-/* Full-Bleed Hero Section (100% Viewport Width, 1440px Inner Grid) */
+/* Full-Bleed Hero Section (100% Viewport Width, Full-Height Desktop Presence, 1440px Inner Grid) */
 .hero-band {
   width: 100%;
+  min-height: clamp(680px, calc(100vh - 72px), 900px);
+  display: flex;
+  align-items: center;
   background: radial-gradient(circle at 82% 20%, rgba(244, 123, 56, 0.14), transparent 48%),
               radial-gradient(circle at 12% 85%, rgba(212, 175, 99, 0.12), transparent 45%),
               linear-gradient(180deg, var(--surface) 0%, var(--bg) 100%);
@@ -197,7 +200,7 @@ body {
   width: 100%;
   max-width: 1440px;
   margin: 0 auto;
-  padding: 56px 40px 64px;
+  padding: 80px 40px 88px;
   display: grid;
   grid-template-columns: 1.04fr 1fr;
   gap: 56px;
@@ -549,9 +552,12 @@ input, button {
     padding-left: 24px;
     padding-right: 24px;
   }
+  .hero-band {
+    min-height: auto;
+  }
   .hero-inner {
     grid-template-columns: 1fr;
-    padding: 36px 24px 44px;
+    padding: 44px 24px 52px;
     gap: 30px;
   }
   .grid-3 {
