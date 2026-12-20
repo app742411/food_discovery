@@ -274,7 +274,7 @@ function createOfflineStore() {
     appStoreUrl: 'https://apps.apple.com',
     playStoreUrl: 'https://play.google.com',
     repoProvider: 'GitHub',
-    repoUrl: 'https://github.com/savotechnologies/palate-by-karan',
+    repoUrl: 'https://github.com/app742411/food_discovery.git',
     defaultBranch: 'main'
   };
 
